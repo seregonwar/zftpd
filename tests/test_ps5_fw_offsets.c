@@ -26,6 +26,17 @@ static int test_normalize(void) {
 static int test_self_pager_rows(void) {
   const ps5_fw_offsets_t *row = NULL;
 
+  row = ps5_fw_offsets_lookup(0x14230000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
+  row = ps5_fw_offsets_lookup(0x14220000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
+  row = ps5_fw_offsets_lookup(0x14200000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
+  row = ps5_fw_offsets_lookup(0x14100000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
+  row = ps5_fw_offsets_lookup(0x14000000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
+
   row = ps5_fw_offsets_lookup(0x13600000U);
   CHECK(row != NULL && row->pager_table_off == 0xE03910U);
   row = ps5_fw_offsets_lookup(0x13420000U);
@@ -83,6 +94,8 @@ static int test_unverified_sysent_stays_zero(void) {
   CHECK(row != NULL && row->sysent_off == 0U);
   row = ps5_fw_offsets_lookup(0x03000000U);
   CHECK(row != NULL && row->sysent_off == 0U);
+  row = ps5_fw_offsets_lookup(0x14000000U);
+  CHECK(row != NULL && row->sysent_off == 0U);
   return 0;
 }
 
@@ -90,7 +103,7 @@ static int test_unknown_firmware(void) {
   CHECK(ps5_fw_offsets_lookup(0U) == NULL);
   CHECK(ps5_fw_offsets_lookup(0x00010000U) == NULL);
   CHECK(ps5_fw_offsets_lookup(0x13500000U) == NULL);
-  CHECK(ps5_fw_offsets_lookup(0x14000000U) == NULL);
+  CHECK(ps5_fw_offsets_lookup(0x15000000U) == NULL);
   return 0;
 }
 

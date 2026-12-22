@@ -133,6 +133,13 @@ static const ps5_fw_offsets_t g_ps5_fw_offsets[] = {
     {1340, 0xE03910U, 0x1B6D30U},
     {1342, 0xE03910U, 0x1B6D30U},
     {1360, 0xE03910U, 0x1B6E50U},
+
+    /* --- FW 14.xx --- */
+    {1400, 0xE13E00U, 0U},
+    {1410, 0xE13E00U, 0U},
+    {1420, 0xE13E00U, 0U},
+    {1422, 0xE13E00U, 0U},
+    {1423, 0xE13E00U, 0U},
 };
 
 uint32_t ps5_fw_normalize(uint32_t fw_version)

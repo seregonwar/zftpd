@@ -96,6 +96,16 @@ ssize_t psx_vfs_read(vfs_node_t *node, void *buffer, size_t length);
  */
 void psx_pager_debug(uintptr_t *table, uintptr_t *ops_vnode,
                      uintptr_t *ops_self);
+
+/**
+ * @brief Write the vnode pager slot back unchanged, for diagnostics.
+ *
+ * Serialised with the pager swap of the decrypting read path.
+ *
+ * @return result of the kernel write, or -99 when nothing was written: no pager
+ *         table, or another payload has its own swap active.
+ */
+int psx_pager_write_back(uint64_t *before, uint64_t *after);
 #endif
 
 static inline vfs_capability_t vfs_get_caps(const vfs_node_t *node)

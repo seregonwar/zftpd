@@ -45,7 +45,6 @@ SOFTWARE.
 #include <pthread.h>
 #include <stdio.h>
 #include <stdint.h>
-#include <stdatomic.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -64,43 +63,59 @@ void psx_vfs_release_map(vfs_node_t *node);
 #endif
 #endif
 
+/* Covers the PS5 pager addresses, the pager swap and SELF mappings. */
+static pthread_mutex_t g_self_map_lock = PTHREAD_MUTEX_INITIALIZER;
+
 #if defined(PLATFORM_PS5) && defined(PS5_HAVE_KERNEL)
 #include "ps5_fw_offsets.h"
 
 #define PS5_SUPERPAGE_SIZE 0x200000U
 
-static atomic_int g_ps5_pager_resolved = ATOMIC_VAR_INIT(0);
+static int g_ps5_pager_resolved = 0;
 static intptr_t g_ps5_pager_table = 0;
 static intptr_t g_ps5_pager_ops_vnode = 0;
 static intptr_t g_ps5_pager_ops_self = 0;
 
+/* Call with g_self_map_lock held. */
 static void ps5_resolve_pager_addresses(void)
 {
-    int expected = 0;
-    if (!atomic_compare_exchange_strong(&g_ps5_pager_resolved, &expected, 1)) {
+    if (g_ps5_pager_resolved != 0) {
         return;
     }
 
     const ps5_fw_offsets_t *offsets = ps5_fw_offsets_lookup(kernel_get_fw_version());
     if ((offsets == NULL) || (offsets->pager_table_off == 0U)) {
         g_ps5_pager_table = 0;
+        g_ps5_pager_resolved = 1;
         return;
     }
 
     g_ps5_pager_table =
         (intptr_t)KERNEL_ADDRESS_DATA_BASE + (intptr_t)offsets->pager_table_off;
 
-    g_ps5_pager_ops_vnode = (intptr_t)kernel_getlong(g_ps5_pager_table + 2 * 8);
-    g_ps5_pager_ops_self = (intptr_t)kernel_getlong(g_ps5_pager_table + 7 * 8);
+    intptr_t ops_vnode = (intptr_t)kernel_getlong(g_ps5_pager_table + 2 * 8);
+    intptr_t ops_self = (intptr_t)kernel_getlong(g_ps5_pager_table + 7 * 8);
+
+    /* Equal values mean that another payload has its swap active right now.
+     * Do not keep the SELF pager as the vnode pager: try again next time. */
+    if ((ops_vnode == 0) || (ops_self == 0) || (ops_vnode == ops_self)) {
+        return;
+    }
+
+    g_ps5_pager_ops_vnode = ops_vnode;
+    g_ps5_pager_ops_self = ops_self;
+    g_ps5_pager_resolved = 1;
 }
 
 void psx_pager_debug(uintptr_t *table, uintptr_t *ops_vnode, uintptr_t *ops_self)
 {
 #if defined(PLATFORM_PS5) && defined(PS5_HAVE_KERNEL)
+    pthread_mutex_lock(&g_self_map_lock);
     ps5_resolve_pager_addresses();
     if (table != NULL) *table = (uintptr_t)g_ps5_pager_table;
     if (ops_vnode != NULL) *ops_vnode = (uintptr_t)g_ps5_pager_ops_vnode;
     if (ops_self != NULL) *ops_self = (uintptr_t)g_ps5_pager_ops_self;
+    pthread_mutex_unlock(&g_self_map_lock);
 #else
     if (table != NULL) *table = 0U;
     if (ops_vnode != NULL) *ops_vnode = 0U;
@@ -108,12 +123,36 @@ void psx_pager_debug(uintptr_t *table, uintptr_t *ops_vnode, uintptr_t *ops_self
 #endif
 }
 
+int psx_pager_write_back(uint64_t *before, uint64_t *after)
+{
+    int rc = -99;
+    *before = 0U;
+    *after = 0U;
+#if defined(PLATFORM_PS5) && defined(PS5_HAVE_KERNEL)
+    pthread_mutex_lock(&g_self_map_lock);
+    ps5_resolve_pager_addresses();
+    if (g_ps5_pager_table != 0) {
+        intptr_t slot = g_ps5_pager_table + 2 * 8;
+        *before = (uint64_t)kernel_getlong(slot);
+        /* Another payload may have its swap active: never write that back. */
+        if ((g_ps5_pager_ops_vnode != 0) &&
+            (*before == (uint64_t)g_ps5_pager_ops_vnode)) {
+            rc = kernel_setlong(slot, *before);
+        }
+        *after = (uint64_t)kernel_getlong(slot);
+    }
+    pthread_mutex_unlock(&g_self_map_lock);
+#endif
+    return rc;
+}
+
+/* Call with g_self_map_lock held. */
 static void *ps5_mmap_self(void *addr, size_t len, int prot, int flags, int fd, off_t offset)
 {
     ps5_resolve_pager_addresses();
 
     if ((g_ps5_pager_table == 0) || (g_ps5_pager_ops_vnode == 0) || (g_ps5_pager_ops_self == 0)) {
-        errno = ENOSYS;
+        errno = (g_ps5_pager_table == 0) ? ENOSYS : EAGAIN;
         return MAP_FAILED;
     }
 
@@ -177,8 +216,6 @@ typedef struct self_entry {
 
 static const uint32_t SELF_PS4_MAGIC = 0x1D3D154FU;
 static const uint32_t SELF_PS5_MAGIC = 0xEEF51454U;
-
-static pthread_mutex_t g_self_map_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int read_exact(int fd, void *buf, size_t size, off_t off)
 {
