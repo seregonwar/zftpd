@@ -11,6 +11,10 @@ All notable changes to zftpd. The format follows
 - **SELF decryption on PS5 firmware 14.00, 14.10, 14.20, 14.22 and 14.23.** The
   pager table offset for these releases was missing, so protected files could not
   be decrypted there. The optional net filter still refuses 14.xx.
+- **The SELF pager swap can no longer leave the wrong pager behind.**
+  `GET /api/debug/kernel` now takes the same lock as a decrypting download, and a
+  payload that starts while another one has its swap active no longer remembers
+  the temporary value.
 
 ## [1.7.1] - 2026-11-27
 

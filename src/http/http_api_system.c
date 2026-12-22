@@ -1144,7 +1144,8 @@ static http_response_t *api_mounts(const http_request_t *request) {
  * write primitive.  When that primitive silently fails the mapping returns
  * zeroed pages, which looks exactly like "the dump is empty", so this endpoint
  * reports the values involved plus a write-back test that changes nothing:
- * it writes back the very value it just read.
+ * it writes back the very value it just read.  The write is skipped (-99) while
+ * another payload has its own pager swap active.
  */
 static http_response_t *api_debug_kernel(const http_request_t *request) {
   (void)request;
@@ -1162,13 +1163,8 @@ static http_response_t *api_debug_kernel(const http_request_t *request) {
   uint32_t fw = kernel_get_fw_version();
   uintptr_t kproc = (uintptr_t)kernel_get_proc(getpid());
 
-  int write_back_rc = -99;
   uint64_t before = 0U, after = 0U;
-  if (table != 0U) {
-    before = (uint64_t)kernel_getlong((intptr_t)(table + 2U * 8U));
-    write_back_rc = kernel_setlong((intptr_t)(table + 2U * 8U), before);
-    after = (uint64_t)kernel_getlong((intptr_t)(table + 2U * 8U));
-  }
+  int write_back_rc = psx_pager_write_back(&before, &after);
 
   int len = snprintf(body, sizeof(body),
                      "{\"ok\":true,\"fw\":\"0x%08X\",\"kdata\":\"0x%llX\","
