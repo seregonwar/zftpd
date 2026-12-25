@@ -73,7 +73,9 @@ var ZFTPD = ZFTPD || {};
             extra = ' • SQL rows ' + (r.sqlite_repair.rows || 0);
           }
           var incomplete = r && r.sqlite_repair && r.sqlite_repair.incomplete_metadata;
-          Z.toast(((r && r.message) || 'Visibility repaired') + extra, incomplete ? 'wn' : 'ok');
+          var failed = r && r.ok === false;
+          var message = (r && r.message) || (failed ? 'Repair failed' : 'Visibility repaired');
+          Z.toast(message + extra, failed || incomplete ? 'wn' : 'ok');
           loadInstalled();
         }).catch(function (e) {
           Z.toast('Repair failed: ' + (e && e.message ? e.message : 'error'), 'er');

@@ -341,6 +341,10 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
   int rc = sql.open_v2("/system_data/priv/mms/app.db", &db,
                        SQLITE_OPEN_READWRITE, NULL);
   if (rc != 0 || db == NULL) {
+    /* SQLite can return a handle even when opening the database fails. */
+    if (db != NULL) {
+      (void)sql.close(db);
+    }
     if (sql.lib_handle != NULL) {
       dlclose(sql.lib_handle);
     }
@@ -351,13 +355,20 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
   memset(&tables, 0, sizeof(tables));
 
   char *err = NULL;
-  (void)sql.exec(db,
-                 "SELECT name FROM sqlite_master WHERE type='table' AND name "
-                 "LIKE 'tbl_appbrowse_%'",
-                 psx_appdb_collect_tables_cb, &tables, &err);
+  rc = sql.exec(db,
+                "SELECT name FROM sqlite_master WHERE type='table' AND name "
+                "LIKE 'tbl_appbrowse_%'",
+                psx_appdb_collect_tables_cb, &tables, &err);
   if (err != NULL) {
     sql.free_fn(err);
     err = NULL;
+  }
+  if (rc != 0 || tables.count == 0) {
+    (void)sql.close(db);
+    if (sql.lib_handle != NULL) {
+      dlclose(sql.lib_handle);
+    }
+    return -3;
   }
 
   int total_rows = 0;

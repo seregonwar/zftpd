@@ -162,14 +162,19 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
   size_t count_added = 0U;
   int repaired_titles = 0;
   int incomplete_titles = 0;
+  int database_errors = 0;
   int repaired_tables = 0;
   int repaired_rows = 0;
   int sqlite_available = 0;
 
   char requested_id[32] = {0};
   const char *query = strchr(request->uri, '?');
-  if (query != NULL) {
-    (void)http_api_parse_query_param(query, "id", requested_id, sizeof(requested_id));
+  if (http_api_query_has_param(query, "id")) {
+    /* A malformed single-title request must never become a bulk repair. */
+    if (http_api_parse_query_param(query, "id", requested_id, sizeof(requested_id)) != 0 ||
+        !games_is_valid_title_id(requested_id)) {
+      return http_api_error_json(HTTP_STATUS_400_BAD_REQUEST, "Invalid title ID");
+    }
     for (size_t i = 0; requested_id[i] != '\0'; i++) {
       requested_id[i] = (char)toupper((unsigned char)requested_id[i]);
     }
@@ -180,32 +185,16 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
 
 #if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
   if (requested_id[0] != '\0') {
-    int valid = 1;
-    for (size_t i = 0; requested_id[i] != '\0'; i++) {
-      unsigned char c = (unsigned char)requested_id[i];
-      if (!(isalnum(c) || c == '_' || c == '-')) {
-        valid = 0;
-        break;
-      }
+    int r = games_psx_repair_appdb_visibility(requested_id, &repaired_tables,
+                                               &repaired_rows);
+    if (r == GAMES_REPAIR_NOT_INSTALLED) {
+      return http_api_error_json(HTTP_STATUS_404_NOT_FOUND,
+                                 "Installed game directory not found");
     }
-    if (valid) {
-      int touched_tables = 0;
-      int touched_rows = 0;
-      int r =
-          games_psx_repair_appdb_visibility(requested_id, &touched_tables,
-                                                &touched_rows);
-      if (r == GAMES_REPAIR_NOT_INSTALLED) {
-        return http_api_error_json(HTTP_STATUS_404_NOT_FOUND,
-                                   "Installed game directory not found");
-      }
-      if (r == 0 || r == GAMES_REPAIR_INCOMPLETE_METADATA) {
-        sqlite_available = 1;
-        repaired_titles = (r == 0);
-        incomplete_titles = (r == GAMES_REPAIR_INCOMPLETE_METADATA);
-        repaired_tables += touched_tables;
-        repaired_rows += touched_rows;
-      }
-    }
+    repaired_titles = (r == 0);
+    incomplete_titles = (r == GAMES_REPAIR_INCOMPLETE_METADATA);
+    sqlite_available = repaired_titles || incomplete_titles;
+    database_errors = !sqlite_available;
   } else {
     const char *repair_bases[] = {"/user/app", GAMES_EXTERNAL_APP_ROOTS,
                                   "/system_ex/app", NULL};
@@ -221,19 +210,8 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
           continue;
         }
 
-        int valid = 1;
         size_t len = strlen(e->d_name);
-        if (len < 9U || len > 31U) {
-          valid = 0;
-        }
-        for (size_t i = 0; valid && i < len; i++) {
-          unsigned char c = (unsigned char)e->d_name[i];
-          if (!(isalnum(c) || c == '_' || c == '-')) {
-            valid = 0;
-            break;
-          }
-        }
-        if (!valid) {
+        if (len < 9U || !games_is_valid_title_id(e->d_name)) {
           continue;
         }
 
@@ -253,6 +231,9 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
           else incomplete_titles++;
           repaired_tables += touched_tables;
           repaired_rows += touched_rows;
+        } else if (r != GAMES_REPAIR_NOT_INSTALLED) {
+          /* A duplicate installation skipped by the resolver is not an error. */
+          database_errors++;
         }
       }
       closedir(d);
@@ -261,14 +242,19 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
 #endif
 
   const char *message = "Visibility reindex completed";
-  if (incomplete_titles) {
+  if (database_errors) {
+    message = sqlite_available
+        ? "Visibility repair incomplete. The application database was unavailable for some titles."
+        : "Visibility repair failed. Could not initialize the application database.";
+  } else if (incomplete_titles) {
     message = requested_id[0]
         ? "Cannot restore the missing home screen entry because game metadata is incomplete."
         : "Some home screen entries could not be restored because game metadata is incomplete.";
   }
   int prefix = snprintf(body, sizeof(body),
                         "{\"ok\":%s,\"message\":\"%s\",\"scanned\":[",
-                        incomplete_titles && !repaired_titles ? "false" : "true", message);
+                        database_errors || (incomplete_titles && !repaired_titles)
+                            ? "false" : "true", message);
   if (prefix < 0 || (size_t)prefix >= sizeof(body)) {
     return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR, "Response too large");
   }
@@ -317,6 +303,8 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
   (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)repaired_titles);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"incomplete_metadata\":");
   (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)incomplete_titles);
+  (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"database_errors\":");
+  (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)database_errors);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"tables\":");
   (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)repaired_tables);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"rows\":");
