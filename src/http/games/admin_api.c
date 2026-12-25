@@ -35,7 +35,7 @@ static http_response_t *api_games_installed(const http_request_t *request) {
   int first = 1;
   size_t count_added = 0U;
   const char *bases[] = {"/user/app", "/system_ex/app", "/mnt/ext0/user/app",
-                         NULL};
+                         "/mnt/ext1/user/app", NULL};
   for (size_t bi = 0; bases[bi] != NULL; bi++) {
     if (games_append_installed_entries(bases[bi], body, GAMES_BODY_CAP,
                                            &pos, &first,
