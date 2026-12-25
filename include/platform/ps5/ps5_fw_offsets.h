@@ -20,6 +20,9 @@
  * 12.70 while the pager switch already covered 13.40.  Both read from the
  * table in ps5_fw_offsets.c now.
  *
+ * Only offsets the ps5-payload-sdk does NOT export belong here.  Everything it
+ * does export (KERNEL_ADDRESS_*, KERNEL_OFFSET_*) is read from <ps5/kernel.h>.
+ *
  * KEY ENCODING
  * ------------
  * `fw` is decimal major * 100 + minor: 1360 means FW 13.60, which the SDK
@@ -46,18 +49,9 @@
 /**
  * td->td_proc offset within struct thread.
  *
- * Firmware-invariant on every supported release, matches the ps5-payload-sdk
- * constant of the same meaning.
+ * Firmware-invariant on every supported release.  The SDK does not export it.
  */
 #define PS5_OFF_THREAD_TD_PROC 0x008U
-
-/**
- * proc->p_pid offset within struct proc (4-byte field).
- *
- * Firmware-invariant, matches KERNEL_OFFSET_PROC_P_PID from the ps5-payload-sdk.
- * This is a PS5 layout: the PS4 value (0x060) points at unrelated bytes here.
- */
-#define PS5_OFF_PROC_P_PID 0x0BCU
 
 /** One row per supported firmware. */
 typedef struct {

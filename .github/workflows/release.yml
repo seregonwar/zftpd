@@ -144,6 +144,15 @@ jobs:
           "$sdk_dst/bin/prospero-pkg-config" --exists libcurl
           "$sdk_dst/bin/prospero-pkg-config" --exists libnfs
           test -f "$sdk_dst/target/user/homebrew/etc/ca-bundle.crt"
+
+          # The payload CRT exits on firmware its SDK does not list, and the
+          # PacBrew bundle stops at 13.60: install a newer SDK over it.
+          sdk_commit="dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0" # 14.42
+          sdk_src="$RUNNER_TEMP/ps5-payload-sdk"
+          git clone https://github.com/ps5-payload-dev/sdk.git "$sdk_src"
+          git -C "$sdk_src" checkout "$sdk_commit"
+          make -C "$sdk_src" -j"$(nproc)"
+          make -C "$sdk_src" DESTDIR="$sdk_dst" install
           echo "PS5_PAYLOAD_SDK=$sdk_dst" >> "$GITHUB_ENV"
 
       - name: Build PS5 BitTorrent engine

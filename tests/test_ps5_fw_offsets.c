@@ -26,6 +26,10 @@ static int test_normalize(void) {
 static int test_self_pager_rows(void) {
   const ps5_fw_offsets_t *row = NULL;
 
+  row = ps5_fw_offsets_lookup(0x14420000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U && row->sysent_off == 0U);
+  row = ps5_fw_offsets_lookup(0x14400000U);
+  CHECK(row != NULL && row->pager_table_off == 0xE13E00U && row->sysent_off == 0U);
   row = ps5_fw_offsets_lookup(0x14230000U);
   CHECK(row != NULL && row->pager_table_off == 0xE13E00U);
   row = ps5_fw_offsets_lookup(0x14220000U);
@@ -120,7 +124,6 @@ static int test_table_invariants(void) {
 
 static int test_struct_field_offsets(void) {
   CHECK(PS5_OFF_THREAD_TD_PROC == 0x008U);
-  CHECK(PS5_OFF_PROC_P_PID == 0x0BCU);
   return 0;
 }
 

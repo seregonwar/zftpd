@@ -1052,7 +1052,7 @@ int ps5_net_filter_install(const ps5_net_filter_config_t *cfg) {
   shared.zftpd_pid = (int32_t)getpid();
   shared.rule_count = resolved_cfg.rule_count;
   shared.td_proc_offset = PS5_OFF_THREAD_TD_PROC;
-  shared.proc_pid_offset = PS5_OFF_PROC_P_PID;
+  shared.proc_pid_offset = (uint32_t)KERNEL_OFFSET_PROC_P_PID;
 
   memcpy(shared.rules, resolved_cfg.rules,
          resolved_cfg.rule_count * sizeof(ps5_net_filter_rule_t));

@@ -6,6 +6,38 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-25
+
+### Added
+
+- **PS5 firmware 14.40 and 14.42 support.**
+- Installed Games finds titles installed on the M.2 drive, and launch and
+  visibility repair work for them (#23).
+
+### Fixed
+
+- **The payload starts on PS5 14.xx.** Earlier releases were built with an SDK
+  that stops at 13.60, so they exited at startup on every 14.xx console, even
+  where the changelog listed the firmware as supported. Release builds now use a
+  pinned, current `ps5-payload-dev/sdk`.
+- PS5 HTTP downloads no longer repeat data (#22, #23).
+
+### Changed
+
+- Kernel addresses and structure offsets that the PS5 SDK exports are read from
+  the SDK. Only the pager and syscall tables, which it does not export, are still
+  listed per firmware in zftpd.
+
+### Known issues
+
+- **Decrypting protected files on PS5 14.xx can panic the console**, especially
+  with large applications. Other projects report this on 14.10 and 14.23 with the
+  same method. On 14.40 and 14.42 the offset was only checked against kernel
+  images, not on a console. Leave *Decrypt protected files* off, and pass
+  `"decrypt":0` for game dumps, if you cannot risk a restart.
+
+## [1.7.2] - 2026-12-24
+
 ### Fixed
 
 - **SELF decryption on PS5 firmware 14.00, 14.10, 14.20, 14.22 and 14.23.** The

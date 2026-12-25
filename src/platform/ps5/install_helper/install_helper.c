@@ -144,12 +144,13 @@ int main(void) {
   /* Escalate to the SYSTEM_PROCESS auth id (what etaHEN's DPI uses) so the
    * installer/uninstall API's privilege check passes. The SDK's
    * kernel_set_ucred_authid uses a stale double-indirection layout on 13.60,
-   * so write cr_sceAuthID at ucred+0x58 directly via kernel_copyin. */
+   * so write cr_sceAuthID directly via kernel_copyin. */
   {
     intptr_t ucred = kernel_get_proc_ucred(getpid());
     if (ucred != 0) {
       uint64_t authid = SHELLCORE_AUTHID;
-      (void)kernel_copyin(&authid, ucred + 0x58, 8); /* cr_sceAuthID */
+      (void)kernel_copyin(&authid, ucred + KERNEL_OFFSET_UCRED_CR_SCEAUTHID,
+                          sizeof(authid));
     }
   }
 #endif

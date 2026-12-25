@@ -140,6 +140,9 @@ static const ps5_fw_offsets_t g_ps5_fw_offsets[] = {
     {1420, 0xE13E00U, 0U},
     {1422, 0xE13E00U, 0U},
     {1423, 0xE13E00U, 0U},
+    /* 14.40/14.42: checked statically only (ps5-payload-dev/ftpsrv PR 41). */
+    {1440, 0xE13E00U, 0U},
+    {1442, 0xE13E00U, 0U},
 };
 
 uint32_t ps5_fw_normalize(uint32_t fw_version)
