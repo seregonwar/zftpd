@@ -78,10 +78,11 @@ Exposed to clients via:
 `web/js/api.js` (connection monitor) and `web/js/app.js` (status UI):
 
 - Health poll of `/api/status` every 5s
-- Two consecutive transport failures → offline banner in the UI
+- Two consecutive failures, or checks unanswered for 8s → offline banner in the UI
 - Exponential backoff probe (0.5s → 10s) until `/api/status` succeeds
 - `api.ready()` gates POST/upload while offline or reconnecting
 - Toast on reconnect; a changed `instance_id` is reported as a daemon restart
+  and the page picks up the new CSRF token
 
 ## What is preserved vs invalidated
 

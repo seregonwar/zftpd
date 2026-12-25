@@ -1098,7 +1098,9 @@ static http_response_t *api_copy_progress(const http_request_t *request) {
 
 /*  POST /api/copy_cancel  */
 static http_response_t *api_copy_cancel(const http_request_t *request) {
-  (void)request;
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
+  }
   atomic_store(&g_copy_progress.cancel, 1);
 
   http_response_t *resp = http_response_create(HTTP_STATUS_200_OK);
@@ -1111,7 +1113,9 @@ static http_response_t *api_copy_cancel(const http_request_t *request) {
 
 /*  POST /api/copy_pause — toggle pause/resume  */
 static http_response_t *api_copy_pause(const http_request_t *request) {
-  (void)request;
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
+  }
   int cur = atomic_load(&g_copy_progress.paused);
   int next = (cur != 0) ? 0 : 1;
   atomic_store(&g_copy_progress.paused, next);

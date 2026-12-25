@@ -194,6 +194,9 @@ static int ps4_load_prx_symbol(const char *module_path, const char *symbol,
 
 
 http_response_t *http_games_launch(const http_request_t *request) {
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
+  }
   char title_id[64] = {0};
 
   const char *query = strchr(request->uri, '?');

@@ -430,14 +430,16 @@ typedef struct {
 
 static void *stor_writer_thread(void *arg) {
   stor_pipe_t *p = (stor_pipe_t *)arg;
+  /* Own index, in fill order: when both buffers are full p->active cannot tell
+   * which one came first, and taking the wrong one deadlocks the upload. */
+  int drain = 0;
 
   pthread_mutex_lock(&p->mtx);
   for (;;) {
-    while ((p->len[1 - p->active] == 0U) && (p->done == 0)) {
+    while ((p->len[drain] == 0U) && (p->done == 0)) {
       pthread_cond_wait(&p->cv_ready, &p->mtx);
     }
 
-    int drain = 1 - p->active;
     size_t nbytes = p->len[drain];
 
     if ((nbytes == 0U) && (p->done != 0)) {
@@ -456,6 +458,7 @@ static void *stor_writer_thread(void *arg) {
       p->error = errno;
     }
     p->len[drain] = 0U;
+    drain = 1 - drain;
 
     pthread_cond_signal(&p->cv_free);
 

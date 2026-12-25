@@ -14,6 +14,7 @@
   var E = encodeURIComponent;
   var BACKOFF = [500, 1000, 2000, 4000, 8000, 10000];
   var HEALTH_MS = 5000;
+  var STATUS_TIMEOUT_MS = 8000;
 
   var conn = {
     phase: 'connecting',   /* online | offline | connecting */
@@ -23,7 +24,8 @@
     instanceId: null,
     retryAt: 0,
     timer: null,
-    health: null
+    health: null,
+    changes: 0             /* mutating requests still waiting for a reply */
   };
 
   api.info = null;
@@ -64,6 +66,7 @@
     if (status && status.features) {
       ZF.features.pkgInstall = status.features.pkg_install === true;
     }
+    if (status && status.platform) document.documentElement.setAttribute('data-platform', status.platform);
     return restarted;
   }
 
@@ -82,13 +85,38 @@
     conn.timer = setTimeout(probe, delay);
   }
 
+  /* The daemon draws a new CSRF token at every start; the page only gets it
+   * with the HTML. */
+  function refreshToken(init) {
+    return fetch('/', init).then(function (r) { return r.text(); }).then(function (html) {
+      var found = /name="csrf-token" content="([^"]*)"/.exec(html);
+      var meta = document.querySelector('meta[name="csrf-token"]');
+      if (found && meta) meta.setAttribute('content', found[1]);
+    });
+  }
+
+  /* A daemon that hangs keeps the socket open, so the check needs its own
+   * deadline. */
   function fetchStatus() {
-    return fetch('/api/status', { credentials: 'same-origin' }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (j) {
-      if (!j || j.ok !== true) throw new Error('Unexpected status response');
-      return j;
+    var ctl = window.AbortController ? new AbortController() : null;
+    var init = { credentials: 'same-origin', cache: 'no-store' };
+    if (ctl) init.signal = ctl.signal;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        var e = new Error('No answer from zftpd');
+        e.timeout = true;
+        reject(e);
+        if (ctl) ctl.abort();
+      }, STATUS_TIMEOUT_MS);
+      fetch('/api/status', init).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        if (!j || j.ok !== true) throw new Error('Unexpected status response');
+        if (conn.instanceId === null || j.instance_id === conn.instanceId) return j;
+        return refreshToken(init).then(function () { return j; });
+      }).then(function (j) { clearTimeout(timer); resolve(j); },
+        function (e) { clearTimeout(timer); reject(e); });
     });
   }
 
@@ -126,7 +154,11 @@
     fetchStatus().then(function (status) {
       transportOk();
       if (rememberInstance(status)) ZF.emit('reconnected', { restarted: true, status: status });
-    }, transportFailed);
+    }, function (e) {
+      /* Deleting a large folder keeps the daemon busy until it is done. */
+      if (e.timeout && conn.changes > 0) return;
+      transportFailed();
+    });
   }
 
   api.start = function () {
@@ -183,7 +215,9 @@
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
+    if (mutating) conn.changes++;
     return fetch(url, init).then(function (r) {
+      if (mutating) conn.changes--;
       transportOk();
       return r.text().then(function (text) {
         if (!r.ok) throw httpError(r.status, text);
@@ -191,6 +225,7 @@
         try { return JSON.parse(text); } catch (e) { return text; }
       });
     }, function () {
+      if (mutating) conn.changes--;
       transportFailed();
       var err = new Error('Cannot reach zftpd.');
       err.network = true;
@@ -224,7 +259,7 @@
   api.diskInfo = function () { return get('/api/disk/info'); };
   api.processes = function () { return get('/api/processes'); };
   api.killProcess = function (pid) { return post('/api/process/kill', { pid: pid }); };
-  api.fan = function (threshold) { return get('/api/admin/fan?threshold=' + parseInt(threshold, 10)); };
+  api.fan = function (threshold) { return post('/api/admin/fan?threshold=' + parseInt(threshold, 10)); };
   api.networkReset = function () { return post('/api/network/reset').then(soft); };
   api.discState = function () { return get('/api/system/disc'); };
   api.discEject = function () { return post('/api/system/eject').then(soft); };
@@ -333,7 +368,7 @@
   api.games = function () { return get('/api/admin/games/installed').then(soft); };
   api.gameIconUrl = function (g) { return '/api/admin/games/icon' + qs({ id: g.id, path: g.path }); };
   api.gameLaunch = function (id) {
-    return get('/api/admin/launch' + qs({ id: id })).then(function (res) {
+    return post('/api/admin/launch' + qs({ id: id })).then(function (res) {
       if (res && (res.ok === true || res.status === 'ok')) return res;
       return soft(res && res.ok === false ? res : { ok: false, message: 'Launch failed' });
     });

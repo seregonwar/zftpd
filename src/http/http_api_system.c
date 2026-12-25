@@ -971,6 +971,9 @@ static http_response_t *api_network_reset(const http_request_t *request) {
 
 
 static http_response_t *api_admin_fan(const http_request_t *request) {
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
+  }
   const char *query = strchr(request->uri, '?');
   if (!query) {
     return http_api_error_json(HTTP_STATUS_400_BAD_REQUEST, "Missing threshold parameter");
@@ -1261,8 +1264,9 @@ static http_response_t *api_dns_set(const http_request_t *request, int enable) {
   }
 
   return http_api_status_json_200(rc == 0 ? 1 : 0,
-                                  enable ? "DNS filter enabled"
-                                         : "DNS filter disabled",
+                                  rc != 0  ? "DNS filter not available"
+                                  : enable ? "DNS filter enabled"
+                                           : "DNS filter disabled",
                                   rc);
 }
 

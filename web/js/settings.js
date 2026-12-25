@@ -5,8 +5,8 @@
   var el = ZF.el;
   var body = ZF.byId('settings-body');
 
-  function section(title, rows) {
-    return el('section', { class: 'section' }, [
+  function section(title, rows, cls) {
+    return el('section', { class: 'section' + (cls ? ' ' + cls : '') }, [
       el('div', { class: 'section-head' }, el('h2', { class: 'section-title', text: title })),
       el('div', { class: 'card settings-card' }, rows)
     ]);
@@ -112,7 +112,7 @@
   function dnsStatusText() {
     if (!dnsState.known) return 'Checking…';
     if (dnsState.resolver) return 'another resolver already serves this console';
-    if (!dnsState.running) return dnsState.enabled ? 'Not running — port 53 is busy' : 'Disabled';
+    if (!dnsState.running) return dnsState.enabled ? 'Not running — port 53 is busy or not available' : 'Disabled';
     return dnsState.masks + ' Sony masks blackholed · ' + dnsState.exceptions + ' exceptions forwarded';
   }
 
@@ -158,7 +158,7 @@
       setting('Save downloads to', 'Default folder for downloads started from a URL.', pathButton('downloadDest', 'Save downloads to')),
       setting('Decrypt protected files', 'Console .self files download as the decrypted executable instead of the encrypted container. Other files are always sent untouched.',
         toggle('decryptSelf', 'Decrypt protected files'))
-    ]));
+    ], 'not-ps3'));
 
     var dnsRows = [
       setting('Block Sony CDN (DNS)',
@@ -166,7 +166,7 @@
         dnsSwitch()),
       setting('Filter state', dnsStatusText(), el('span', { class: 'mono', text: dnsState.running ? 'Active' : 'Off' }))
     ];
-    body.appendChild(section('Network', dnsRows));
+    body.appendChild(section('Network', dnsRows, 'not-ps3'));
 
     body.appendChild(section('About', [
       about(info),

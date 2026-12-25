@@ -58,7 +58,7 @@
       var items = ZF.$$('.nav-item');
       for (var j = 0; j < items.length; j++) {
         var on = items[j].getAttribute('data-view') === r.name;
-        items[j].className = 'nav-item' + (on ? ' is-active' : '');
+        items[j].classList.toggle('is-active', on);
         if (on) items[j].setAttribute('aria-current', 'page'); else items[j].removeAttribute('aria-current');
       }
       current = r.name;

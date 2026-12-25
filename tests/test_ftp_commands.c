@@ -2,8 +2,10 @@
 #include "ftp_crypto.h"
 #include "ftp_session.h"
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +13,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -342,6 +345,93 @@ static int test_retr_buffered_encrypted(ftp_session_t *session, int peer_fd,
 }
 #endif
 
+/* Stands in for a busy machine: new threads start late while the flag is set. */
+typedef struct {
+  void *(*routine)(void *);
+  void *arg;
+} late_thread_t;
+
+static int g_late_threads = 0;
+
+static void *late_thread(void *opaque) {
+  late_thread_t start = *(late_thread_t *)opaque;
+  free(opaque);
+  usleep(200000);
+  return start.routine(start.arg);
+}
+
+int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
+                   void *(*routine)(void *), void *arg) {
+  int (*real)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+  void *symbol = dlsym(RTLD_NEXT, "pthread_create");
+  memcpy(&real, &symbol, sizeof(real));
+  if (g_late_threads == 0) return real(thread, attr, routine, arg);
+  late_thread_t *start = malloc(sizeof(*start));
+  if (start == NULL) return ENOMEM;
+  start->routine = routine;
+  start->arg = arg;
+  return real(thread, attr, late_thread, start);
+}
+
+/* Both receive buffers fill before the writer runs: it used to deadlock. */
+static int test_stor_late_writer(ftp_session_t *session, int peer_fd,
+                                 const char *root) {
+  enum { WORDS = 1024 * 1024 };
+  uint32_t *data = malloc(WORDS * sizeof(*data));
+  CHECK(data != NULL);
+  for (uint32_t i = 0U; i < WORDS; i++) data[i] = i;
+
+  CHECK(expect_reply(peer_fd, cmd_PASV(session, NULL), 227) == 0);
+  struct sockaddr_in addr;
+  socklen_t len = (socklen_t)sizeof(addr);
+  CHECK(getsockname(session->pasv_fd, (struct sockaddr *)&addr, &len) == 0);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+  pid_t sender = fork();
+  CHECK(sender >= 0);
+  if (sender == 0) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    const char *p = (const char *)data;
+    size_t left = WORDS * sizeof(*data);
+    if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) _exit(1);
+    while (left > 0U) {
+      ssize_t n = send(fd, p, left, 0);
+      if (n <= 0) _exit(1);
+      p += n;
+      left -= (size_t)n;
+    }
+    _exit(0);
+  }
+
+  alarm(20U); /* a deadlock must fail the test, not hang it */
+  g_late_threads = 1;
+  CHECK(cmd_STOR(session, "late.bin") == FTP_OK);
+  g_late_threads = 0;
+  alarm(0U);
+  int status = -1;
+  CHECK(waitpid(sender, &status, 0) == sender && status == 0);
+  char reply[256];
+  CHECK(read_full_line(peer_fd, reply, sizeof(reply)) == 0);
+  CHECK(strncmp(reply, "150", 3U) == 0);
+  CHECK(read_full_line(peer_fd, reply, sizeof(reply)) == 0);
+  CHECK(strncmp(reply, "226", 3U) == 0);
+
+  char path[FTP_PATH_MAX];
+  CHECK(snprintf(path, sizeof(path), "%s/late.bin", root) > 0);
+  FILE *file = fopen(path, "rb");
+  CHECK(file != NULL);
+  uint32_t *stored = malloc(WORDS * sizeof(*stored));
+  CHECK(stored != NULL);
+  CHECK(fread(stored, sizeof(*stored), WORDS, file) == WORDS);
+  CHECK(fgetc(file) == EOF);
+  CHECK(memcmp(stored, data, WORDS * sizeof(*data)) == 0);
+  (void)fclose(file);
+  free(stored);
+  free(data);
+  CHECK(unlink(path) == 0);
+  return 0;
+}
+
 int main(void) {
   char root[] = "/tmp/zftpd-ftp-commands-XXXXXX";
   CHECK(mkdtemp(root) != NULL);
@@ -364,6 +454,7 @@ int main(void) {
 #if FTP_ENABLE_CRYPTO
   CHECK(test_retr_buffered_encrypted(&session, peer_fd, root) == 0);
 #endif
+  CHECK(test_stor_late_writer(&session, peer_fd, root) == 0);
 
   ftp_session_cleanup(&session);
   close(peer_fd);

@@ -20,6 +20,10 @@ with, so views can hide what the build does not have.
   `false` the package installer endpoints answer `409 PKG installation is
   disabled for this build` and the UI hides the installer entirely.
 
+Requests that change something use POST and need the `X-CSRF-Token` header. The
+token is in the `csrf-token` meta tag of `GET /` and changes with `instance_id`.
+`/api/notify` also accepts GET.
+
 ### GET /api/list
 
 List directory contents.
@@ -313,7 +317,7 @@ http_response_t* http_api_handle(const http_request_t *request) {
 
 ## Package installation
 
-`GET|POST /api/admin/games/install`
+`POST /api/admin/games/install`
 
 | Parameter | Meaning |
 | --------- | ------- |

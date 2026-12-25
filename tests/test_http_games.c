@@ -123,17 +123,42 @@ static int test_game_routes(void) {
   init_request(&req, "/api/admin/launch_extra");
   CHECK(http_games_admin_handle(&req) == NULL);
 
+  /* A GET carries no CSRF token: it must never act on a title. */
+  static const char *const actions[] = {
+      "/api/admin/launch?id=CUSA12345",
+      "/api/admin/games/install?path=/tmp/x.pkg",
+      "/api/admin/games/reinstall?path=/tmp/x.pkg",
+      "/api/admin/games/uninstall?id=CUSA12345",
+      "/api/admin/games/repair_visibility",
+      "/api/admin/fan?threshold=60",
+      "/api/copy_pause",
+      "/api/copy_cancel"};
+  for (size_t i = 0U; i < sizeof(actions) / sizeof(actions[0]); i++) {
+    init_request(&req, actions[i]);
+    resp = http_api_handle(&req);
+    CHECK(response_has_status(resp, 405));
+    http_response_destroy(resp);
+  }
+
+  init_request(&req, "/?source=bookmark");
+  resp = http_api_handle(&req);
+  CHECK(response_has_status(resp, 200));
+  http_response_destroy(resp);
+
   init_request(&req, "/api/admin/launch");
+  req.method = HTTP_METHOD_POST;
   resp = http_games_admin_handle(&req);
   CHECK(response_has_status(resp, 400));
   http_response_destroy(resp);
 
   init_request(&req, "/api/admin/launch?xid=CUSA12345");
+  req.method = HTTP_METHOD_POST;
   resp = http_games_admin_handle(&req);
   CHECK(response_has_status(resp, 400));
   http_response_destroy(resp);
 
   init_request(&req, "/api/admin/launch?id=%ZZ");
+  req.method = HTTP_METHOD_POST;
   resp = http_games_admin_handle(&req);
   CHECK(response_has_status(resp, 400));
   http_response_destroy(resp);

@@ -156,6 +156,9 @@ static http_response_t *api_games_icon(const http_request_t *request) {
 }
 
 static http_response_t *api_games_repair_visibility(const http_request_t *request) {
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
+  }
   char body[2048];
   size_t pos = 0U;
   int first = 1;
@@ -373,9 +376,8 @@ static http_response_t *api_games_install_status(const http_request_t *request) 
 }
 
 static http_response_t *api_games_uninstall(const http_request_t *request) {
-  if ((request->method != HTTP_METHOD_POST) &&
-      (request->method != HTTP_METHOD_GET)) {
-    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST or GET");
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
   }
 
   const char *query = strchr(request->uri, '?');
@@ -463,9 +465,8 @@ static http_response_t *api_games_install(const http_request_t *request) {
   return http_api_error_json(HTTP_STATUS_409_CONFLICT,
                     "PKG installation is disabled for this build");
 #else
-  if ((request->method != HTTP_METHOD_POST) &&
-      (request->method != HTTP_METHOD_GET)) {
-    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST or GET");
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
   }
 
   const char *query = strchr(request->uri, '?');
@@ -675,9 +676,8 @@ static http_response_t *api_games_reinstall(const http_request_t *request) {
   return http_api_error_json(HTTP_STATUS_409_CONFLICT,
                     "PKG installation is disabled for this build");
 #else
-  if ((request->method != HTTP_METHOD_POST) &&
-      (request->method != HTTP_METHOD_GET)) {
-    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST or GET");
+  if (request->method != HTTP_METHOD_POST) {
+    return http_api_error_json(HTTP_STATUS_405_METHOD_NOT_ALLOWED, "Use POST");
   }
 
   const char *query = strchr(request->uri, '?');

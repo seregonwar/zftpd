@@ -48,7 +48,7 @@ http_response_t *http_static_serve(const http_request_t *request) {
   if (path[0] == '/') {
     path++;
   }
-  if (path[0] == '\0') {
+  if (path[0] == '\0' || path[0] == '?') {
     path = "index.html";
   }
 

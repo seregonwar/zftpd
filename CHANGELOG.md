@@ -11,6 +11,21 @@ All notable changes to zftpd. The format follows
 - **Experimental PS3 port** (`make TARGET=ps3`, PSL1GHT toolchain): FTP
   server and web UI. Tested in RPCS3, not yet on a console.
 
+### Fixed
+
+- The web UI keeps working after zftpd restarts. Before, every change was refused
+  with "Invalid or missing CSRF token" until the page was reloaded.
+- The web UI reports a lost connection when zftpd stops answering, instead of
+  staying on "Connected".
+- FTP uploads to Linux and macOS no longer hang when the machine is busy. Each
+  hung upload also held two transfer buffers, until every new upload failed.
+
+### Security
+
+- Launching, installing, repairing and uninstalling titles, the fan threshold,
+  and pausing or cancelling a copy now need POST with the CSRF token. Another
+  website could trigger them before. Scripts that used GET must switch.
+
 ## [1.7.3] - 2026-12-25
 
 ### Added
