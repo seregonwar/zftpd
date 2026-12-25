@@ -19,6 +19,8 @@ All notable changes to zftpd. The format follows
   staying on "Connected".
 - FTP uploads to Linux and macOS no longer hang when the machine is busy. Each
   hung upload also held two transfer buffers, until every new upload failed.
+- A web request that arrived in the same instant as a download could share its
+  response, so one side got the other's data and the download was cut short.
 
 ### Security
 

@@ -6,6 +6,8 @@
 #include "pal_limits.h"
 
 #include <fcntl.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -252,6 +254,37 @@ static int test_long_directory_path(void) {
   return 0;
 }
 
+/* Two threads must never be given the same response object. */
+static void *claim_responses(void *arg) {
+  const int id = (int)(intptr_t)arg;
+  for (int i = 0; i < 200000; i++) {
+    http_response_t *response = http_response_create(HTTP_STATUS_200_OK);
+    if (response == NULL) return arg;
+    volatile size_t *owner = &response->mem_sent;
+    *owner = (size_t)id;
+    for (int spin = 0; spin < 20; spin++) {
+      if (*owner != (size_t)id) return arg;
+    }
+    http_response_destroy(response);
+  }
+  return NULL;
+}
+
+static int test_concurrent_responses(void) {
+  pthread_t threads[4];
+  int failed = 0;
+  for (int i = 0; i < 4; i++)
+    CHECK(pthread_create(&threads[i], NULL, claim_responses,
+                         (void *)(intptr_t)(i + 1)) == 0);
+  for (int i = 0; i < 4; i++) {
+    void *result = NULL;
+    CHECK(pthread_join(threads[i], &result) == 0);
+    if (result != NULL) failed++;
+  }
+  CHECK(failed == 0);
+  return 0;
+}
+
 int main(void) {
   CHECK(test_inline_body() == 0);
   CHECK(test_memory_streams() == 0);
@@ -259,6 +292,7 @@ int main(void) {
   CHECK(test_sendfile_stream() == 0);
   CHECK(test_directory_stream_is_pinned() == 0);
   CHECK(test_long_directory_path() == 0);
+  CHECK(test_concurrent_responses() == 0);
   puts("test_http_response_stream: ok");
   return 0;
 }

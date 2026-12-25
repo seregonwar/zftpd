@@ -29,13 +29,15 @@ SOFTWARE.
 #include "http_response.h"
 #include "http_config.h"
 #include <dirent.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 static http_response_t g_response_pool[HTTP_MAX_CONNECTIONS];
-static unsigned char g_response_in_use[HTTP_MAX_CONNECTIONS];
+/* Atomic: download threads take responses while the event loop does too. */
+static atomic_int g_response_in_use[HTTP_MAX_CONNECTIONS];
 
 /*===========================================================================*
  * STATUS CODE → TEXT MAPPING
@@ -89,8 +91,7 @@ static const char *status_text(http_status_t status) {
 http_response_t *http_response_create(http_status_t status) {
   http_response_t *resp = NULL;
   for (size_t i = 0; i < (size_t)HTTP_MAX_CONNECTIONS; i++) {
-    if (g_response_in_use[i] == 0U) {
-      g_response_in_use[i] = 1U;
+    if (atomic_exchange(&g_response_in_use[i], 1) == 0) {
       resp = &g_response_pool[i];
       break;
     }
@@ -174,7 +175,7 @@ void http_response_destroy(http_response_t *resp) {
   if ((resp >= &g_response_pool[0]) &&
       (resp < &g_response_pool[HTTP_MAX_CONNECTIONS])) {
     size_t idx = (size_t)(resp - &g_response_pool[0]);
-    g_response_in_use[idx] = 0U;
+    atomic_store(&g_response_in_use[idx], 0);
   }
 }
 
