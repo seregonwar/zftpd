@@ -1036,12 +1036,41 @@ int main(void) {
                  (unsigned)FTP_DEFAULT_PORT);
   pal_notification_send(message);
 
+#if ENABLE_ZHTTPD
+  pthread_t http_thread;
+  int http_running = 0;
+  if (http_csrf_init() != 0) {
+    ftp_log_line(FTP_LOG_WARN, "CSRF init failed: web upload disabled");
+  }
+  http_api_set_server_ctx(&g_server_ctx);
+  g_event_loop = event_loop_create();
+  (void)snprintf(message, sizeof(message), "0.0.0.0:%u",
+                 (unsigned)HTTP_DEFAULT_PORT);
+  g_http_server = http_server_create(g_event_loop, message, "/");
+  if ((g_http_server != NULL) &&
+      (start_http_thread(&http_thread, g_event_loop) == 0)) {
+    http_running = 1;
+    (void)snprintf(message, sizeof(message), "HTTP: %s:%u", ip_address,
+                   (unsigned)HTTP_DEFAULT_PORT);
+  } else {
+    (void)snprintf(message, sizeof(message), "ZHTTP failed to start");
+  }
+  pal_notification_send(message);
+#endif
+
   while (!g_shutdown_requested) {
     (void)sysUtilCheckCallback();
     usleep(100000);
   }
 
   printf("[zftpd - ps3] Shutting down...\n");
+#if ENABLE_ZHTTPD
+  event_loop_stop(g_event_loop);
+  if (http_running != 0) (void)pthread_join(http_thread, NULL);
+  http_server_destroy(g_http_server);
+  http_api_set_server_ctx(NULL);
+  event_loop_destroy(g_event_loop);
+#endif
   ftp_server_stop(&g_server_ctx);
   ftp_server_cleanup(&g_server_ctx);
   pal_network_fini();

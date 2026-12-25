@@ -18,6 +18,7 @@
 #include <ppu-lv2.h> /* first: <sys/cond.h> uses its macros */
 
 #include <lv2/sysfs.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/cond.h>
@@ -28,7 +29,7 @@
 
 #define ID_NONE 0xFFFFFFFFU /* PTHREAD_MUTEX_INITIALIZER */
 #define THREAD_PRIORITY 1500
-#define THREAD_STACK_DEFAULT (128U * 1024U)
+#define THREAD_STACK_DEFAULT (512U * 1024U)
 
 #define LV2_EAGAIN ((s32)0x80010001)
 #define LV2_ENOMEM ((s32)0x80010004)
@@ -269,6 +270,21 @@ pthread_t pthread_self(void) {
   return (pthread_t)id;
 }
 
+int pthread_once(pthread_once_t *once, void (*routine)(void)) {
+  enum { ONCE_NEW, ONCE_RUNNING, ONCE_DONE };
+  int state = ONCE_NEW;
+  if (__atomic_compare_exchange_n(&once->init_executed, &state, ONCE_RUNNING, 0,
+                                  __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    routine();
+    __atomic_store_n(&once->init_executed, ONCE_DONE, __ATOMIC_RELEASE);
+    return 0;
+  }
+  while (__atomic_load_n(&once->init_executed, __ATOMIC_ACQUIRE) != ONCE_DONE) {
+    (void)sysUsleep(100);
+  }
+  return 0;
+}
+
 /*===========================================================================*
  * CLOCKS
  *===========================================================================*/
@@ -301,12 +317,104 @@ int nanosleep(const struct timespec *request, struct timespec *remaining) {
   return 0;
 }
 
+int ps3_snprintf(char *out, size_t size, const char *format, ...) {
+  char fixed[1024];
+  size_t used = 0U;
+  int in_conversion = 0;
+  for (const char *p = format; *p != '\0'; p++) {
+    if (used + 1U >= sizeof(fixed)) {
+      errno = EOVERFLOW;
+      return -1;
+    }
+    char c = *p;
+    if (in_conversion == 0) {
+      in_conversion = (c == '%');
+    } else if (strchr("0123456789.*-+ #", c) == NULL) {
+      if (c == 'z') c = 'l';
+      in_conversion = 0;
+    }
+    fixed[used++] = c;
+  }
+  fixed[used] = '\0';
+
+  va_list args;
+  va_start(args, format);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+  int length = vsnprintf(out, size, fixed, args);
+#pragma GCC diagnostic pop
+  va_end(args);
+  return length;
+}
+
+/* lv2 offers no way to signal another process. */
+int kill(pid_t pid, int signal_number) {
+  (void)pid;
+  (void)signal_number;
+  errno = ENOSYS;
+  return -1;
+}
+
+/*===========================================================================*
+ * PIPES
+ *
+ * lv2 has none, and poll() only takes sockets: use a loopback datagram pair.
+ *===========================================================================*/
+
+int pipe(int fds[2]) {
+  struct sockaddr_in address;
+  socklen_t length = sizeof(address);
+  memset(&address, 0, sizeof(address));
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+  fds[0] = socket(AF_INET, SOCK_DGRAM, 0);
+  fds[1] = socket(AF_INET, SOCK_DGRAM, 0);
+  if ((fds[0] >= 0) && (fds[1] >= 0) &&
+      (bind(fds[0], (struct sockaddr *)&address, sizeof(address)) == 0) &&
+      (getsockname(fds[0], (struct sockaddr *)&address, &length) == 0) &&
+      (connect(fds[1], (struct sockaddr *)&address, sizeof(address)) == 0)) {
+    return 0;
+  }
+  int saved = errno;
+  if (fds[0] >= 0) (void)close(fds[0]);
+  if (fds[1] >= 0) (void)close(fds[1]);
+  errno = saved;
+  return -1;
+}
+
 /*===========================================================================*
  * FILES
  *===========================================================================*/
 
+/* PSL1GHT leaves these at 0; the archive code insists on a single link and the
+ * folder sizes are counted in blocks. */
+static void complete_stat(struct stat *st) {
+  st->st_nlink = 1;
+  st->st_blocks = (st->st_size + 511) / 512;
+}
+
 /* CellFS exposes no symbolic links to applications. */
-int lstat(const char *path, struct stat *st) { return stat(path, st); }
+int lstat(const char *path, struct stat *st) {
+  int rc = stat(path, st);
+  if (rc == 0) complete_stat(st);
+  return rc;
+}
+
+#undef fstat
+int ps3_fstat(int fd, struct stat *st) {
+  int rc = fstat(fd, st);
+  if (rc == 0) complete_stat(st);
+  return rc;
+}
+
+/* open() has already applied the mode; lv2 only changes it by path. */
+int fchmod(int fd, mode_t mode) {
+  (void)fd;
+  (void)mode;
+  errno = ENOSYS;
+  return -1;
+}
 
 ssize_t readlink(const char *path, char *buffer, size_t size) {
   (void)path;
@@ -351,18 +459,29 @@ int ps3_rename(const char *from, const char *to) {
   return 0;
 }
 
-/* shortcut: moves the file position, fine while each descriptor has a single
- * reader; switch to an lv2 positional read before sharing one. */
+/* lv2 has no positional read: the lock keeps threads that share a descriptor
+ * from moving it between the seek and the read.
+ * shortcut: one lock serialises every reader, make it per descriptor if
+ * parallel transfers from different drives turn out slow. */
 ssize_t pread(int fd, void *buffer, size_t count, off_t offset) {
-  if (lseek(fd, offset, SEEK_SET) < 0) return -1;
-  return read(fd, buffer, count);
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+  if (pthread_mutex_lock(&lock) != 0) {
+    errno = EAGAIN;
+    return -1;
+  }
+  ssize_t result = -1;
+  if (lseek(fd, offset, SEEK_SET) >= 0) result = read(fd, buffer, count);
+  int saved = errno;
+  (void)pthread_mutex_unlock(&lock);
+  errno = saved;
+  return result;
 }
 
 int statvfs(const char *path, struct statvfs *out) {
   u32 block = 0;
   u64 free_blocks = 0;
   memset(out, 0, sizeof(*out));
-  if (sysFsGetFreeSize(path, &block, &free_blocks) != 0) {
+  if ((sysFsGetFreeSize(path, &block, &free_blocks) != 0) || (block == 0U)) {
     errno = ENOSYS;
     return -1;
   }
@@ -370,5 +489,13 @@ int statvfs(const char *path, struct statvfs *out) {
   out->f_frsize = block;
   out->f_bfree = free_blocks;
   out->f_bavail = free_blocks;
+
+  /* sys_fs_disk_free: device size and free space, both in bytes. */
+  u64 total = 0;
+  u64 available = 0;
+  lv2syscall3(840, (u64)(uintptr_t)path, (u64)(uintptr_t)&total,
+              (u64)(uintptr_t)&available);
+  out->f_blocks = total / block;
+  if (((s32)p1 != 0) || (out->f_blocks < free_blocks)) out->f_blocks = free_blocks;
   return 0;
 }

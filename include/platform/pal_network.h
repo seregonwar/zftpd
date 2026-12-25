@@ -434,11 +434,9 @@ ftp_error_t pal_make_sockaddr(const char *ip, uint16_t port,
  *
  * @note Thread-safety: Safe (no shared state)
  */
-#if !defined(PLATFORM_PS3)
 ftp_error_t pal_make_sockaddr_ex(const char *addr_str,
                                   struct sockaddr_storage *out_addr,
                                   socklen_t *out_len);
-#endif
 
 /*===========================================================================*
  * NETWORK STACK RESET (Issues #3, #4, #7)

@@ -5,7 +5,6 @@
 #include "pal_resilient_server.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
@@ -15,11 +14,6 @@
 
 static int listener_accept_callback(int fd, uint32_t events, void *data);
 static void listener_schedule_recreate(http_server_t *server);
-
-static int set_nonblocking(int fd) {
-  int flags = fcntl(fd, F_GETFL, 0);
-  return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-}
 
 static int open_listen_socket(http_server_t *server, int *out_fd) {
   if (server == NULL || out_fd == NULL) return -1;
@@ -35,7 +29,7 @@ static int open_listen_socket(http_server_t *server, int *out_fd) {
   }
   if (bind(fd, (struct sockaddr *)&server->listen_addr,
            server->listen_addr_len) < 0 ||
-      listen(fd, 128) < 0 || set_nonblocking(fd) != 0) {
+      listen(fd, 128) < 0 || pal_socket_set_nonblocking(fd) != FTP_OK) {
     close(fd);
     return -1;
   }
@@ -217,8 +211,8 @@ int http_listener_start(http_server_t *server, const char *bind_addr) {
   if (pipe(pipe_fd) == 0) {
     server->wake_r = pipe_fd[0];
     server->wake_w = pipe_fd[1];
-    if (set_nonblocking(server->wake_r) != 0 ||
-        set_nonblocking(server->wake_w) != 0 ||
+    if (pal_socket_set_nonblocking(server->wake_r) != FTP_OK ||
+        pal_socket_set_nonblocking(server->wake_w) != FTP_OK ||
         event_loop_add(server->loop, server->wake_r, EVENT_READ,
                        wake_callback, server) != 0) {
       close(server->wake_r);

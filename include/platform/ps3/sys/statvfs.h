@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 
-/* Only the fields lv2 can answer: it reports free space, not the total. */
+/* Only the fields lv2 can answer. */
 struct statvfs {
   unsigned long f_bsize;
   unsigned long f_frsize;

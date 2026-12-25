@@ -66,7 +66,7 @@ SOFTWARE.
 #endif
 
 #ifndef PAL_FILE_COPY_READERS
-#if defined(PLATFORM_PS4)
+#if defined(PLATFORM_PS4) || defined(PLATFORM_PS3)
 #define PAL_FILE_COPY_READERS 1U /* avoid extra seeks on spinning disks */
 #else
 #define PAL_FILE_COPY_READERS 2U

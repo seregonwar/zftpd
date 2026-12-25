@@ -33,6 +33,9 @@ SOFTWARE.
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#if defined(PLATFORM_PS3)
+#include <lv2/system.h>
+#endif
 
 #if ENABLE_WEB_UPLOAD
 
@@ -43,6 +46,10 @@ static int g_csrf_initialized = 0;
 int http_csrf_init(void) {
   g_csrf_token[0] = '\0';
   g_csrf_initialized = 0;
+  unsigned char random_bytes[HTTP_CSRF_TOKEN_LENGTH / 2];
+#if defined(PLATFORM_PS3)
+  if (sysGetRandomNumber(random_bytes, sizeof(random_bytes)) != 0) return -1;
+#else
   int fd = open("/dev/urandom", O_RDONLY);
   if (fd < 0) {
     /* Entropy failure is terminal: never issue a predictable token. */
@@ -50,7 +57,6 @@ int http_csrf_init(void) {
     return -1;
   }
 
-  unsigned char random_bytes[HTTP_CSRF_TOKEN_LENGTH / 2];
   if (read(fd, random_bytes, sizeof(random_bytes)) != sizeof(random_bytes)) {
     close(fd);
     /* Partial read -> unusable entropy, fail hard */
@@ -58,6 +64,7 @@ int http_csrf_init(void) {
     return -1;
   }
   close(fd);
+#endif
 
   /* Convert to hex string */
   for (int i = 0; i < HTTP_CSRF_TOKEN_LENGTH / 2; i++) {

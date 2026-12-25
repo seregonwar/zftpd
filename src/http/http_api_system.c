@@ -31,7 +31,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(PLATFORM_PS3)
 #include <sys/ioctl.h>
 #endif
 
@@ -135,6 +135,8 @@ static int get_best_disk_stats(const char *hint_path, const char **out_path,
       "/",
 #elif defined(PLATFORM_PS4) || defined(PS4)
       "/user", "/data", "/system_data", "/mnt/usb0", "/mnt/usb1", "/",
+#elif defined(PLATFORM_PS3)
+      "/dev_hdd0",
 #else
       "/home",
       "/",
@@ -261,6 +263,7 @@ static int get_boot_epoch_seconds(uint64_t *out_epoch) {
 }
 
 
+#if !defined(PLATFORM_PS3) /* no sensor to read there */
 static int normalize_temp_c_from_raw(int64_t raw, int32_t *out_c) {
   if (out_c == NULL) {
     return -1;
@@ -291,6 +294,7 @@ static int normalize_temp_c_from_raw(int64_t raw, int32_t *out_c) {
 
   return -1;
 }
+#endif
 
 
 static int get_cpu_temp_c(int32_t *out_c) {
@@ -664,6 +668,8 @@ static http_response_t *api_status(const http_request_t *request) {
   const char *platform = "ps5";
 #elif defined(PLATFORM_PS4)
   const char *platform = "ps4";
+#elif defined(PLATFORM_PS3)
+  const char *platform = "ps3";
 #else
   const char *platform = "host";
 #endif
@@ -979,7 +985,10 @@ static http_response_t *api_admin_fan(const http_request_t *request) {
   if (threshold < 40) { threshold = 40; }
   if (threshold > 90) { threshold = 90; }
 
-#ifndef _WIN32
+#if defined(PLATFORM_PS3)
+  return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR,
+                             "Fan control is not supported on PS3");
+#elif !defined(_WIN32)
   int fd = open("/dev/icc_fan", O_RDONLY, 0);
   if (fd < 0) {
     return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR, "Failed to open /dev/icc_fan (Unsupported OS)");
@@ -1018,6 +1027,11 @@ static http_response_t *api_admin_fan(const http_request_t *request) {
  */
 static int mount_is_active(const char *path, uint64_t *total,
                            uint64_t *free_bytes) {
+#if defined(PLATFORM_PS3)
+  /* lv2 lists a device directory only while the device is mounted. */
+  return get_disk_stats_bytes(path, total, &(uint64_t){0}, free_bytes) == 0;
+#endif
+
   char parent[FTP_PATH_MAX];
   if (snprintf(parent, sizeof(parent), "%s", path) <= 0) return 0;
 
@@ -1079,10 +1093,19 @@ static http_response_t *api_mounts(const http_request_t *request) {
   static const struct {
     const char *name;
     const char *kind;
-  } candidates[] = {{"usb0", "usb"}, {"usb1", "usb"}, {"usb2", "usb"},
+  } candidates[] = {
+#if defined(PLATFORM_PS3)
+#define MOUNT_ROOT "/dev_"
+      {"usb000", "usb"}, {"usb001", "usb"}, {"usb002", "usb"},
+      {"usb003", "usb"}, {"usb004", "usb"}, {"usb005", "usb"},
+      {"usb006", "usb"}, {"usb007", "usb"}};
+#else
+#define MOUNT_ROOT "/mnt/"
+                    {"usb0", "usb"}, {"usb1", "usb"}, {"usb2", "usb"},
                     {"usb3", "usb"}, {"usb4", "usb"}, {"usb5", "usb"},
                     {"usb6", "usb"}, {"usb7", "usb"}, {"ext0", "ext"},
                     {"ext1", "ext"}};
+#endif
 
   http_response_t *resp = http_response_create(HTTP_STATUS_200_OK);
   if (resp == NULL) return NULL;
@@ -1099,7 +1122,7 @@ static http_response_t *api_mounts(const http_request_t *request) {
 
   for (size_t i = 0U; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
     char path[64];
-    (void)snprintf(path, sizeof(path), "/mnt/%s", candidates[i].name);
+    (void)snprintf(path, sizeof(path), MOUNT_ROOT "%s", candidates[i].name);
 
     uint64_t total = 0U, avail = 0U;
     if (mount_is_active(path, &total, &avail) == 0) continue;
@@ -1112,7 +1135,7 @@ static http_response_t *api_mounts(const http_request_t *request) {
 
     char item[640];
     int len = snprintf(item, sizeof(item),
-                       "%s{\"path\":\"/mnt/%s\",\"name\":\"%s\",\"kind\":\"%s\","
+                       "%s{\"path\":\"" MOUNT_ROOT "%s\",\"name\":\"%s\",\"kind\":\"%s\","
                        "\"label\":\"%s\",\"label_source\":\"%s\","
                        "\"device\":\"%s\","
                        "\"total\":%" PRIu64 ",\"free\":%" PRIu64 "}",

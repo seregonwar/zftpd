@@ -8,8 +8,8 @@ All notable changes to zftpd. The format follows
 
 ### Added
 
-- **Experimental PS3 port** (`make TARGET=ps3`, PSL1GHT toolchain): FTP server
-  only, without the web UI. Tested in RPCS3, not yet on a console.
+- **Experimental PS3 port** (`make TARGET=ps3`, PSL1GHT toolchain): FTP
+  server and web UI. Tested in RPCS3, not yet on a console.
 
 ## [1.7.3] - 2026-12-25
 

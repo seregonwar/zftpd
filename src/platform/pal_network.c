@@ -90,24 +90,21 @@ static void pal_socket_telemetry(socket_t fd) {
  * NETWORK INITIALIZATION
  *===========================================================================*/
 
+#if defined(PLATFORM_PS3)
+static atomic_int g_ps3_network_up = ATOMIC_VAR_INIT(0);
+#endif
+
 /**
  * @brief Initialize network subsystem
  */
 ftp_error_t pal_network_init(void) {
 #if defined(PLATFORM_PS3)
-  static atomic_int initialized = ATOMIC_VAR_INIT(0);
-
-  if (atomic_load(&initialized) != 0) {
-    return FTP_OK;
-  }
-
-  /* Initialize PS3 network */
-  int ret = netInitialize();
-  if (ret < 0) {
+  /* Does nothing when the network is already up. */
+  if (netInitialize() != 0) {
     return FTP_ERR_SOCKET_CREATE;
   }
 
-  atomic_store(&initialized, 1);
+  atomic_store(&g_ps3_network_up, 1);
   return FTP_OK;
 
 #else
@@ -121,7 +118,8 @@ ftp_error_t pal_network_init(void) {
  */
 void pal_network_fini(void) {
 #if defined(PLATFORM_PS3)
-  netDeinitialize();
+  /* A second call would jump into the unloaded library. */
+  if (atomic_exchange(&g_ps3_network_up, 0) != 0) netDeinitialize();
 #else
   /* POSIX / Orbis: No cleanup needed */
 #endif
@@ -131,7 +129,9 @@ void pal_network_fini(void) {
  * @brief Best-effort network stack re-init after Rest Mode
  */
 ftp_error_t pal_network_reinit(void) {
+#if !defined(PLATFORM_PS3) /* would unload libnet under the other threads */
   pal_network_fini();
+#endif
   return pal_network_init();
 }
 
@@ -591,7 +591,6 @@ ftp_error_t pal_make_sockaddr(const char *ip, uint16_t port,
   return FTP_OK;
 }
 
-#if !defined(PLATFORM_PS3) /* no IPv6 stack; only the web server uses it */
 /**
  * @brief Create sockaddr from IP:port string with IPv6 bracket support
  *
@@ -690,7 +689,6 @@ ftp_error_t pal_make_sockaddr_ex(const char *addr_str,
   *out_len = (socklen_t)sizeof(struct sockaddr_in);
   return FTP_OK;
 }
-#endif
 
 ftp_error_t pal_network_get_primary_ip(char *buffer, size_t size) {
   if (buffer == NULL) {

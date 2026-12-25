@@ -121,7 +121,7 @@ This is the physical ceiling of a 1 GbE connection. It is achieved out of the bo
 - Per-command logging *(compile-time toggle)*
 
 **Platform extras**
-- Linux, macOS, PS3 *(FTP only, experimental)*, PS4, PS5
+- Linux, macOS, PS3 *(experimental)*, PS4, PS5
 - On-screen IP/port notification on PS4 and PS5
 - Rest Mode resilience — listener recreate + daemon `instance_id` *(see [docs/restmode.md](docs/restmode.md))*
 - ZHTTP web file explorer *(compile-time, see [ZHTTP](#-zhttp))*
@@ -400,7 +400,7 @@ recovery and never acts as an instance lock.
 |---|---|
 | Linux | `build/linux/release/zftpd-linux-<arch>-v<ver>.elf` |
 | macOS | `build/macos/release/zftpd-macos-<arch>-v<ver>` |
-| PS3 | `build/ps3/release/zftpd-ps3-v<ver>.self` · `.elf` |
+| PS3 | `build/ps3/release-zhttp/zftpd-ps3-zhttp-v<ver>.self` · `.elf` |
 | PS4 | `zftpd-ps4-v<ver>.bin` · `zftpd-ps4-v<ver>.elf` |
 | PS5 | `zftpd-ps5-v<ver>.bin` · `zftpd-ps5-v<ver>.elf` |
 
@@ -423,10 +423,15 @@ recovery and never acts as an instance lock.
 ### PS3
 
 Experimental: tested in the RPCS3 emulator, not yet on a console.  
-Start the `.self` from a homebrew-enabled console, then connect to `<console ip>:2121`.
+Start the `.self` from a homebrew-enabled console, then connect to
+`<console ip>:2121` over FTP or open `http://<console ip>:8888/` in a browser.
 The root lists the console mount points (`dev_hdd0`, `dev_usb000`, ...). The
-server runs until you quit it from the XMB. It has no web UI and shows no on-screen
-notification: the address is printed on the TTY only.
+server runs until you quit it from the XMB. It shows no on-screen notification:
+the addresses are printed on the TTY only.
+
+The web UI covers files, uploads, copies and ZIP archives. Not available on PS3:
+installed games, PKG installation, downloads from a URL, exFAT image extraction,
+fan control, and memory, temperature and uptime readings.
 
 ### PS4
 
@@ -461,7 +466,7 @@ ZHTTP is a lightweight HTTP server embedded in `zftpd` that serves a browser-bas
 
 | Target | Default | To override |
 |---|---|---|
-| PS4 / PS5 | ✅ on | `make TARGET=ps5 ENABLE_ZHTTPD=0` |
+| PS3 / PS4 / PS5 | ✅ on | `make TARGET=ps5 ENABLE_ZHTTPD=0` |
 | Linux / macOS | ❌ off | `make TARGET=linux ENABLE_ZHTTPD=1` |
 
 Once the daemon is running, open `http://<ip>:<port>/` — the HTTP port mirrors the configured FTP port.

@@ -1602,6 +1602,7 @@
       var out = [{ path: '/', label: 'Root', icon: 'drive' }];
       if (root.data) out.push({ path: '/data', label: 'data', icon: 'folder' });
       if (root.user) out.push({ path: '/user', label: 'user', icon: 'folder' });
+      if (root.dev_hdd0) out.push({ path: '/dev_hdd0', label: 'dev_hdd0', icon: 'folder' });
 
       var mounts = res[1].slice().sort(function (a, b) { return ZF.naturalCompare(a.name, b.name); });
       for (var k = 0; k < mounts.length; k++) {

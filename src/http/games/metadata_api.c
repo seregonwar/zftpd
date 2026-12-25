@@ -90,7 +90,7 @@ static http_response_t *api_game_meta(const http_request_t *request) {
               fprintf(stderr, "[PKG] Icon successfully extracted (%zu bytes)\n", icon_size);
             } else { 
               free(icon_data); icon_data = NULL; icon_size = 0; 
-              fprintf(stderr, "[PKG] Failed to extract icon (err: %zd)\n", got);
+              fprintf(stderr, "[PKG] Failed to extract icon (err: %lld)\n", (long long)got);
             }
          }
       }

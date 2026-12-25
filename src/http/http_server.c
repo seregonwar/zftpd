@@ -287,6 +287,35 @@ int http_server_client_callback(int fd, uint32_t events, void *data) {
 }
 
 
+/* The background thread owns a socket of its own while the event loop drops the
+ * connection.  lv2 cannot duplicate sockets: hand over the original there. */
+static int background_fd(const http_connection_t *conn) {
+#if defined(PLATFORM_PS3)
+  return conn->fd;
+#else
+  return dup(conn->fd);
+#endif
+}
+
+static void background_fd_discard(int fd) {
+#if defined(PLATFORM_PS3)
+  (void)fd; /* still the connection's */
+#else
+  close(fd);
+#endif
+}
+
+static void background_started(http_connection_t *conn) {
+#if defined(PLATFORM_PS3)
+  (void)event_loop_remove(conn->server->loop, conn->fd);
+  (void)atomic_fetch_sub(&conn->server->connection_count, 1);
+  conn->fd = -1;
+#else
+  (void)conn;
+#endif
+}
+
+
 static int http_handle_request(http_connection_t *conn, size_t request_length) {
   http_request_t request;
   if (http_parse_request(conn->buffer, request_length, &request) < 0)
@@ -299,7 +328,7 @@ static int http_handle_request(http_connection_t *conn, size_t request_length) {
         (request.uri[13] == '?' || request.uri[13] == '\0')))) {
     http_background_request_t *task = calloc(1U, sizeof(*task));
     if (task != NULL) {
-      task->fd = dup(conn->fd);
+      task->fd = background_fd(conn);
       task->request.method = request.method;
       (void)snprintf(task->request.uri, sizeof(task->request.uri), "%s",
                      request.uri);
@@ -322,8 +351,11 @@ static int http_handle_request(http_connection_t *conn, size_t request_length) {
         (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
         int rc = pthread_create(&tid, &attr, http_background_file_get, task);
         (void)pthread_attr_destroy(&attr);
-        if (rc == 0) return 0;
-        close(task->fd);
+        if (rc == 0) {
+          background_started(conn);
+          return 0;
+        }
+        background_fd_discard(task->fd);
       }
       free(task);
     }
@@ -345,7 +377,7 @@ static int http_handle_request(http_connection_t *conn, size_t request_length) {
       response->stream_read != NULL) {
     http_background_response_t *task = malloc(sizeof(*task));
     if (task != NULL) {
-      task->fd = dup(conn->fd);
+      task->fd = background_fd(conn);
       task->response = response;
       if (task->fd >= 0) {
         pthread_t tid;
@@ -354,8 +386,11 @@ static int http_handle_request(http_connection_t *conn, size_t request_length) {
         (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
         int rc = pthread_create(&tid, &attr, http_background_send, task);
         (void)pthread_attr_destroy(&attr);
-        if (rc == 0) return 0;
-        close(task->fd);
+        if (rc == 0) {
+          background_started(conn);
+          return 0;
+        }
+        background_fd_discard(task->fd);
       }
       free(task);
     }

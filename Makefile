@@ -56,10 +56,12 @@ ifeq ($(TARGET),ps3)
     OBJCOPY := $(PS3_PREFIX)objcopy
     STRIP := $(PS3_PREFIX)strip
     # newlib hides its pthread/timer declarations unless these are defined; the
-    # implementations live in src/platform/ps3/ps3_compat.c.
+    # implementations live in src/platform/ps3/ps3_compat.c. The strict-overflow
+    # notes of its old GCC are about optimisations, not defects.
     PLATFORM_DEFS := -DPLATFORM_PS3 -DPS3 -D_POSIX_THREADS=1 -D_POSIX_TIMERS=1 \
         -D_UNIX98_THREAD_MUTEX_ATTRIBUTES=1 -mcpu=cell -mhard-float \
         -std=gnu11 -fno-pie -fno-stack-protector \
+        -Wno-error=strict-overflow \
         -I./include/platform/ps3 -isystem $(PSL1GHT)/ppu/include \
         -include ps3_compat.h
     PLATFORM_LIBS := -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
@@ -127,9 +129,11 @@ CC ?= gcc
 CXX ?= c++
 PLATFORM_LIBS ?= -lpthread
 
-# Event loop implementation — kqueue for BSD/macOS/PS4/PS5, epoll for Linux
+# Event loop implementation — kqueue for BSD/macOS/PS4/PS5, epoll for Linux, poll for PS3
 ifeq ($(TARGET),linux)
     EVENT_LOOP_SRC := src/runtime/event_loop_epoll.c
+else ifeq ($(TARGET),ps3)
+    EVENT_LOOP_SRC := src/runtime/event_loop_poll.c
 else
     EVENT_LOOP_SRC := src/runtime/event_loop_kqueue.c
 endif
@@ -330,6 +334,10 @@ ifeq ($(ENABLE_ZHTTPD),1)
     CFLAGS += -DENABLE_ZHTTPD=1
     CFLAGS += -DENABLE_WEB_UPLOAD=1
     # PKG installation rides along with the web interface; override with =0.
+    # The installer only drives the PS4/PS5 system services.
+    ifeq ($(TARGET),ps3)
+      ENABLE_PKG_INSTALL := 0
+    endif
     ENABLE_PKG_INSTALL ?= 1
     CFLAGS += -DENABLE_PKG_INSTALL=$(ENABLE_PKG_INSTALL)
     ifeq ($(TARGET),ps5)
