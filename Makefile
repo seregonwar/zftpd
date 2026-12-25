@@ -47,10 +47,23 @@ PS5_PORT ?= 9021
 
 # Compiler selection
 ifeq ($(TARGET),ps3)
-    CC := ppu-gcc
-    PLATFORM_DEFS := -DPLATFORM_PS3 -DPS3
-    PLATFORM_LIBS := -lnet
-    PLATFORM_LDFLAGS := 
+    PS3DEV ?= /usr/local/ps3dev
+    # The PSL1GHT linker specs read both from the environment.
+    export PS3DEV
+    export PSL1GHT ?= $(PS3DEV)
+    PS3_PREFIX ?= $(PS3DEV)/ppu/bin/powerpc64-ps3-elf-
+    CC := $(PS3_PREFIX)gcc
+    OBJCOPY := $(PS3_PREFIX)objcopy
+    STRIP := $(PS3_PREFIX)strip
+    # newlib hides its pthread/timer declarations unless these are defined; the
+    # implementations live in src/platform/ps3/ps3_compat.c.
+    PLATFORM_DEFS := -DPLATFORM_PS3 -DPS3 -D_POSIX_THREADS=1 -D_POSIX_TIMERS=1 \
+        -D_UNIX98_THREAD_MUTEX_ATTRIBUTES=1 -mcpu=cell -mhard-float \
+        -std=gnu11 -fno-pie -fno-stack-protector \
+        -I./include/platform/ps3 -isystem $(PSL1GHT)/ppu/include \
+        -include ps3_compat.h
+    PLATFORM_LIBS := -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
+    PLATFORM_LDFLAGS := -L$(PSL1GHT)/ppu/lib
 endif
 
 ifeq ($(TARGET),ps4)
@@ -209,6 +222,8 @@ CFLAGS += -I./include/platform/ps5 -I./include/archive -I./include/runtime
 # expect a position-independent executable, no matter which host built them.
 ifneq ($(filter $(TARGET),ps4 ps5),)
     LDFLAGS += -pie
+else ifeq ($(TARGET),ps3)
+    # lv2 loads fixed-address executables only.
 else ifeq ($(HOST_OS),Linux)
     LDFLAGS += -pie
 endif
@@ -260,6 +275,9 @@ ENABLE_PS5_NET_FILTER ?= 0
 ifeq ($(TARGET),ps5)
     CFLAGS += -DENABLE_PS5_NET_FILTER=$(ENABLE_PS5_NET_FILTER)
 endif
+ifeq ($(TARGET),ps3)
+SOURCES += src/platform/ps3/ps3_compat.c
+endif
 ifeq ($(TARGET),ps5)
 SOURCES += src/platform/ps5/ps5_fw_offsets.c
 ifeq ($(ENABLE_PS5_NET_FILTER),1)
@@ -299,7 +317,11 @@ OUTPUT_ELF := $(BIN_DIR)/$(ARTIFACT_BASE)
 else
 OUTPUT_ELF := $(BIN_DIR)/$(ARTIFACT_BASE).elf
 endif
+ifeq ($(TARGET),ps3)
+OUTPUT_BIN := $(BIN_DIR)/$(ARTIFACT_BASE).self
+else
 OUTPUT_BIN := $(BIN_DIR)/$(ARTIFACT_BASE).bin
+endif
 
 OBJCOPY ?= objcopy
 STRIP ?= strip
@@ -749,7 +771,7 @@ endif
 $(BIN_DIR) $(OBJ_DIR) $(DEP_DIR) $(BUILD_DIR)/tests $(OBJ_DIR)/ffi/c_core $(OBJ_DIR)/mcp:
 	@mkdir -p $@
 
-ifeq ($(filter $(TARGET),ps4 ps5),)
+ifeq ($(filter $(TARGET),ps3 ps4 ps5),)
 all: $(OUTPUT_ELF) $(if $(ffi_langs),ffi)
 else
 all: $(OUTPUT_BIN) $(if $(ffi_langs),ffi)
@@ -1037,7 +1059,12 @@ bin: $(OUTPUT_BIN)
 $(OUTPUT_BIN): $(OUTPUT_ELF) | $(BIN_DIR)
 	@echo "  [STRIP]    $@"
 	@command -v $(OBJCOPY) >/dev/null 2>&1 || { echo "error: '$(OBJCOPY)' not found (set OBJCOPY=... or install binutils)"; exit 1; }
-ifeq ($(filter $(TARGET),ps4 ps5),)
+ifeq ($(TARGET),ps3)
+	@$(STRIP) $< -o $@.elf
+	@$(PS3DEV)/bin/sprxlinker $@.elf
+	@$(PS3DEV)/bin/make_self $@.elf $@
+	@rm -f $@.elf
+else ifeq ($(filter $(TARGET),ps4 ps5),)
 	@$(OBJCOPY) -O binary $< $@
 else
 	@$(STRIP) --strip-unneeded -R .comment -R .GCC.command.line $< -o $@

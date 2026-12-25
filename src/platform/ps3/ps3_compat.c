@@ -1,0 +1,374 @@
+/*
+ * MIT License — Copyright (c) 2026 SeregonWar
+ * See LICENSE for full text.
+ */
+
+/**
+ * @file ps3_compat.c
+ * @brief POSIX threads, clocks and file calls on top of PS3 lv2 syscalls
+ *
+ * newlib declares the pthread types as 32-bit ids and implements none of the
+ * functions.  lv2 object ids fit in them, so each POSIX object simply holds the
+ * id of its lv2 counterpart, created on first use when it was initialised
+ * statically.
+ */
+
+#include "ps3_compat.h"
+
+#include <ppu-lv2.h> /* first: <sys/cond.h> uses its macros */
+
+#include <lv2/sysfs.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/cond.h>
+#include <sys/mutex.h>
+#include <sys/statvfs.h>
+#include <sys/systime.h>
+#include <sys/thread.h>
+
+#define ID_NONE 0xFFFFFFFFU /* PTHREAD_MUTEX_INITIALIZER */
+#define THREAD_PRIORITY 1500
+#define THREAD_STACK_DEFAULT (128U * 1024U)
+
+#define LV2_EAGAIN ((s32)0x80010001)
+#define LV2_ENOMEM ((s32)0x80010004)
+#define LV2_EBUSY ((s32)0x8001000A)
+#define LV2_ETIMEDOUT ((s32)0x8001000B)
+
+static int lv2_to_errno(s32 rc) {
+  switch (rc) {
+  case 0: return 0;
+  case LV2_EAGAIN: return EAGAIN;
+  case LV2_ENOMEM: return ENOMEM;
+  case LV2_EBUSY: return EBUSY;
+  case LV2_ETIMEDOUT: return ETIMEDOUT;
+  default: return EINVAL;
+  }
+}
+
+/* Microseconds left until an absolute CLOCK_REALTIME deadline.  Never 0, which
+ * lv2 reads as "wait forever". */
+static u64 usec_until(const struct timespec *deadline) {
+  struct timespec now;
+  (void)clock_gettime(CLOCK_REALTIME, &now);
+  int64_t left = ((int64_t)deadline->tv_sec - (int64_t)now.tv_sec) * 1000000 +
+                 ((int64_t)deadline->tv_nsec - (int64_t)now.tv_nsec) / 1000;
+  return (left > 0) ? (u64)left : 1U;
+}
+
+/*===========================================================================*
+ * MUTEX
+ *===========================================================================*/
+
+static int mutex_create(pthread_mutex_t *mutex, int recursive) {
+  sys_mutex_attr_t attr;
+  sys_mutex_t id = 0;
+  memset(&attr, 0, sizeof(attr));
+  sysMutexAttrInitialize(attr);
+  if (recursive != 0) attr.attr_recursive = SYS_MUTEX_ATTR_RECURSIVE;
+  int rc = lv2_to_errno(sysMutexCreate(&id, &attr));
+  if (rc == 0) *mutex = (pthread_mutex_t)id;
+  return rc;
+}
+
+/* Give a statically initialised mutex its lv2 object; one racing caller wins. */
+static int mutex_materialise(pthread_mutex_t *mutex) {
+  if (__atomic_load_n(mutex, __ATOMIC_ACQUIRE) != ID_NONE) return 0;
+  pthread_mutex_t fresh = 0;
+  int rc = mutex_create(&fresh, 0);
+  if (rc != 0) return rc;
+  pthread_mutex_t expected = ID_NONE;
+  if (!__atomic_compare_exchange_n(mutex, &expected, fresh, 0, __ATOMIC_ACQ_REL,
+                                   __ATOMIC_ACQUIRE)) {
+    (void)sysMutexDestroy((sys_mutex_t)fresh);
+  }
+  return 0;
+}
+
+int pthread_mutexattr_init(pthread_mutexattr_t *attr) {
+  memset(attr, 0, sizeof(*attr));
+  attr->is_initialized = 1;
+  attr->type = PTHREAD_MUTEX_NORMAL;
+  return 0;
+}
+
+int pthread_mutexattr_destroy(pthread_mutexattr_t *attr) {
+  attr->is_initialized = 0;
+  return 0;
+}
+
+int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int kind) {
+  attr->type = kind;
+  return 0;
+}
+
+int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr) {
+  return mutex_create(mutex, (attr != NULL) &&
+                                 (attr->type == PTHREAD_MUTEX_RECURSIVE));
+}
+
+int pthread_mutex_destroy(pthread_mutex_t *mutex) {
+  if (*mutex == ID_NONE) return 0;
+  int rc = lv2_to_errno(sysMutexDestroy((sys_mutex_t)*mutex));
+  if (rc == 0) *mutex = ID_NONE;
+  return rc;
+}
+
+int pthread_mutex_lock(pthread_mutex_t *mutex) {
+  int rc = mutex_materialise(mutex);
+  return (rc != 0) ? rc : lv2_to_errno(sysMutexLock((sys_mutex_t)*mutex, 0));
+}
+
+int pthread_mutex_timedlock(pthread_mutex_t *mutex,
+                            const struct timespec *deadline) {
+  int rc = mutex_materialise(mutex);
+  return (rc != 0) ? rc
+                   : lv2_to_errno(sysMutexLock((sys_mutex_t)*mutex, usec_until(deadline)));
+}
+
+int pthread_mutex_trylock(pthread_mutex_t *mutex) {
+  int rc = mutex_materialise(mutex);
+  return (rc != 0) ? rc : lv2_to_errno(sysMutexTryLock((sys_mutex_t)*mutex));
+}
+
+int pthread_mutex_unlock(pthread_mutex_t *mutex) {
+  return lv2_to_errno(sysMutexUnlock((sys_mutex_t)*mutex));
+}
+
+/*===========================================================================*
+ * CONDITION VARIABLE
+ *
+ * lv2 ties a condition variable to its mutex at creation, POSIX only at the
+ * first wait: create it there, while the caller holds the mutex.  A signal
+ * before that has no waiter to wake and is correctly dropped.
+ *===========================================================================*/
+
+int pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr) {
+  (void)attr;
+  *cond = ID_NONE;
+  return 0;
+}
+
+int pthread_cond_destroy(pthread_cond_t *cond) {
+  if (*cond == ID_NONE) return 0;
+  int rc = lv2_to_errno(sysCondDestroy(*cond));
+  if (rc == 0) *cond = ID_NONE;
+  return rc;
+}
+
+static int cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex, u64 usec) {
+  if (__atomic_load_n(cond, __ATOMIC_ACQUIRE) == ID_NONE) {
+    sys_cond_attr_t attr;
+    sys_cond_t id = 0;
+    memset(&attr, 0, sizeof(attr));
+    sysCondAttrInitialize(attr);
+    int rc = lv2_to_errno(sysCondCreate(&id, (sys_mutex_t)*mutex, &attr));
+    if (rc != 0) return rc;
+    __atomic_store_n(cond, (pthread_cond_t)id, __ATOMIC_RELEASE);
+  }
+  return lv2_to_errno(sysCondWait(*cond, usec));
+}
+
+int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex) {
+  return cond_wait(cond, mutex, 0);
+}
+
+int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
+                           const struct timespec *deadline) {
+  return cond_wait(cond, mutex, usec_until(deadline));
+}
+
+int pthread_cond_signal(pthread_cond_t *cond) {
+  pthread_cond_t id = __atomic_load_n(cond, __ATOMIC_ACQUIRE);
+  return (id == ID_NONE) ? 0 : lv2_to_errno(sysCondSignal(id));
+}
+
+int pthread_cond_broadcast(pthread_cond_t *cond) {
+  pthread_cond_t id = __atomic_load_n(cond, __ATOMIC_ACQUIRE);
+  return (id == ID_NONE) ? 0 : lv2_to_errno(sysCondBroadcast(id));
+}
+
+/*===========================================================================*
+ * THREADS
+ *===========================================================================*/
+
+typedef struct {
+  void *(*routine)(void *);
+  void *arg;
+} thread_start_t;
+
+static void thread_entry(void *opaque) {
+  thread_start_t start = *(thread_start_t *)opaque;
+  free(opaque);
+  sysThreadExit((u64)(uintptr_t)start.routine(start.arg));
+}
+
+int pthread_attr_init(pthread_attr_t *attr) {
+  memset(attr, 0, sizeof(*attr));
+  attr->is_initialized = 1;
+  attr->detachstate = PTHREAD_CREATE_JOINABLE;
+  attr->stacksize = (int)THREAD_STACK_DEFAULT;
+  return 0;
+}
+
+int pthread_attr_destroy(pthread_attr_t *attr) {
+  attr->is_initialized = 0;
+  return 0;
+}
+
+int pthread_attr_setstacksize(pthread_attr_t *attr, size_t size) {
+  attr->stacksize = (int)size;
+  return 0;
+}
+
+int pthread_attr_setdetachstate(pthread_attr_t *attr, int state) {
+  attr->detachstate = state;
+  return 0;
+}
+
+int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
+                   void *(*routine)(void *), void *arg) {
+  size_t stack = THREAD_STACK_DEFAULT;
+  u64 flags = THREAD_JOINABLE;
+  if (attr != NULL) {
+    if (attr->stacksize > 0) stack = (size_t)attr->stacksize;
+    if (attr->detachstate == PTHREAD_CREATE_DETACHED) flags = 0;
+  }
+
+  thread_start_t *start = malloc(sizeof(*start));
+  if (start == NULL) return ENOMEM;
+  start->routine = routine;
+  start->arg = arg;
+
+  sys_ppu_thread_t id = 0;
+  char name[] = "zftpd";
+  s32 rc = sysThreadCreate(&id, thread_entry, start, THREAD_PRIORITY, stack,
+                           flags, name);
+  if (rc != 0) {
+    free(start);
+    return lv2_to_errno(rc);
+  }
+  *thread = (pthread_t)id;
+  return 0;
+}
+
+int pthread_join(pthread_t thread, void **value) {
+  u64 result = 0;
+  int rc = lv2_to_errno(sysThreadJoin(thread, &result));
+  if ((rc == 0) && (value != NULL)) *value = (void *)(uintptr_t)result;
+  return rc;
+}
+
+int pthread_detach(pthread_t thread) {
+  return lv2_to_errno(sysThreadDetach(thread));
+}
+
+pthread_t pthread_self(void) {
+  sys_ppu_thread_t id = 0;
+  (void)sysThreadGetId(&id);
+  return (pthread_t)id;
+}
+
+/*===========================================================================*
+ * CLOCKS
+ *===========================================================================*/
+
+int clock_gettime(clockid_t clock, struct timespec *out) {
+  if (clock == CLOCK_MONOTONIC) {
+    u64 frequency = sysGetTimebaseFrequency();
+    u64 ticks = __builtin_ppc_get_timebase();
+    out->tv_sec = (time_t)(ticks / frequency);
+    out->tv_nsec = (long)((ticks % frequency) * 1000000000ULL / frequency);
+    return 0;
+  }
+  u64 sec = 0;
+  u64 nsec = 0;
+  if (sysGetCurrentTime(&sec, &nsec) != 0) {
+    errno = EINVAL;
+    return -1;
+  }
+  out->tv_sec = (time_t)sec;
+  out->tv_nsec = (long)nsec;
+  return 0;
+}
+
+int nanosleep(const struct timespec *request, struct timespec *remaining) {
+  if (remaining != NULL) memset(remaining, 0, sizeof(*remaining));
+  if (request->tv_sec > 0) (void)sysSleep((u32)request->tv_sec);
+  if (request->tv_nsec > 0) {
+    (void)sysUsleep((u32)((request->tv_nsec + 999) / 1000));
+  }
+  return 0;
+}
+
+/*===========================================================================*
+ * FILES
+ *===========================================================================*/
+
+/* CellFS exposes no symbolic links to applications. */
+int lstat(const char *path, struct stat *st) { return stat(path, st); }
+
+ssize_t readlink(const char *path, char *buffer, size_t size) {
+  (void)path;
+  (void)buffer;
+  (void)size;
+  errno = EINVAL;
+  return -1;
+}
+
+int symlink(const char *target, const char *path) {
+  (void)target;
+  (void)path;
+  errno = ENOSYS;
+  return -1;
+}
+
+#undef rename
+int ps3_rename(const char *from, const char *to) {
+  if (rename(from, to) == 0) return 0;
+  struct stat st;
+  if ((errno != EEXIST) || (strcmp(from, to) == 0)) return -1;
+  if ((stat(to, &st) != 0) || !S_ISREG(st.st_mode)) {
+    errno = EEXIST;
+    return -1;
+  }
+
+  /* Keep the old file until the new one is in place. */
+  char old[1024];
+  int length = snprintf(old, sizeof(old), "%s.zftpd-old", to);
+  if ((length < 0) || ((size_t)length >= sizeof(old))) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+  if (rename(to, old) != 0) return -1;
+  if (rename(from, to) != 0) {
+    int saved = errno;
+    (void)rename(old, to);
+    errno = saved;
+    return -1;
+  }
+  (void)unlink(old);
+  return 0;
+}
+
+/* shortcut: moves the file position, fine while each descriptor has a single
+ * reader; switch to an lv2 positional read before sharing one. */
+ssize_t pread(int fd, void *buffer, size_t count, off_t offset) {
+  if (lseek(fd, offset, SEEK_SET) < 0) return -1;
+  return read(fd, buffer, count);
+}
+
+int statvfs(const char *path, struct statvfs *out) {
+  u32 block = 0;
+  u64 free_blocks = 0;
+  memset(out, 0, sizeof(*out));
+  if (sysFsGetFreeSize(path, &block, &free_blocks) != 0) {
+    errno = ENOSYS;
+    return -1;
+  }
+  out->f_bsize = block;
+  out->f_frsize = block;
+  out->f_bfree = free_blocks;
+  out->f_bavail = free_blocks;
+  return 0;
+}

@@ -54,7 +54,7 @@ SOFTWARE.
 #ifndef PAL_FILE_COPY_BUFFER_SIZE
 #if defined(PLATFORM_PS5)
 #define PAL_FILE_COPY_BUFFER_SIZE (8U * 1024U * 1024U) /* NVMe / M.2 / USB */
-#elif defined(PLATFORM_PS4)
+#elif defined(PLATFORM_PS4) || defined(PLATFORM_PS3)
 #define PAL_FILE_COPY_BUFFER_SIZE (1024U * 1024U) /* HDD, tight memory */
 #else
 #define PAL_FILE_COPY_BUFFER_SIZE (8U * 1024U * 1024U)
@@ -397,9 +397,9 @@ static ftp_error_t copy_pipeline(int src_fd, int dst_fd, uint64_t size,
   }
 
 teardown:
-  pthread_mutex_destroy(&ring.mtx);
   pthread_cond_destroy(&ring.cv_ready);
   pthread_cond_destroy(&ring.cv_free);
+  pthread_mutex_destroy(&ring.mtx);
   (void)munmap(base, chunk * (size_t)nslots);
   return out_err;
 }

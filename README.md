@@ -12,7 +12,7 @@ Runs anywhere POSIX runs. Saturates Gigabit. Ships a console payload too.
 [![C11](https://img.shields.io/badge/C-11-informational?style=flat-square&logo=c&logoColor=white)](https://en.cppreference.com/w/c/11)
 [![MIT](https://img.shields.io/badge/license-MIT-informational?style=flat-square)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/seregonwar/zftpd/total?style=flat-square&color=brightgreen)](https://github.com/seregonwar/zftpd/releases)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20PS4%20%7C%20PS5-blueviolet?style=flat-square)](#build)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20PS3%20%7C%20PS4%20%7C%20PS5-blueviolet?style=flat-square)](#build)
 
 <br/>
 
@@ -121,7 +121,7 @@ This is the physical ceiling of a 1 GbE connection. It is achieved out of the bo
 - Per-command logging *(compile-time toggle)*
 
 **Platform extras**
-- Linux, macOS, PS4, PS5
+- Linux, macOS, PS3 *(FTP only, experimental)*, PS4, PS5
 - On-screen IP/port notification on PS4 and PS5
 - Rest Mode resilience — listener recreate + daemon `instance_id` *(see [docs/restmode.md](docs/restmode.md))*
 - ZHTTP web file explorer *(compile-time, see [ZHTTP](#-zhttp))*
@@ -311,6 +311,7 @@ Output artifacts are versioned and platform-tagged, placed in `build/<target>/<b
 | Compiler | C11 — `gcc` or `clang` |
 | Build system | `make` |
 | `.bin` generation | `objcopy` (binutils or llvm-objcopy); PS4: `orbis-objcopy`; PS5: `prospero-objcopy` |
+| PS3 | [PSL1GHT](https://github.com/ps3dev/PSL1GHT) toolchain in `PS3DEV` (default `/usr/local/ps3dev`) |
 | PS4 | `PS4_PAYLOAD_SDK` set in environment; zhttp builds with downloads use the PacBrew PS4 portlibs, installed by `tools/fetch_pacbrew_ps4.sh` |
 | PS5 | `PS5_PAYLOAD_SDK` set in environment; zhttp builds require the PacBrew SDK bundle with libcurl + libnfs. Firmware 14.40/14.42 needs an SDK at commit `dfcd88c5` or later |
 
@@ -320,6 +321,7 @@ Output artifacts are versioned and platform-tagged, placed in `build/<target>/<b
 # Targets
 make TARGET=linux
 make TARGET=macos
+make TARGET=ps3
 make TARGET=ps4
 make TARGET=ps5
 
@@ -398,6 +400,7 @@ recovery and never acts as an instance lock.
 |---|---|
 | Linux | `build/linux/release/zftpd-linux-<arch>-v<ver>.elf` |
 | macOS | `build/macos/release/zftpd-macos-<arch>-v<ver>` |
+| PS3 | `build/ps3/release/zftpd-ps3-v<ver>.self` · `.elf` |
 | PS4 | `zftpd-ps4-v<ver>.bin` · `zftpd-ps4-v<ver>.elf` |
 | PS5 | `zftpd-ps5-v<ver>.bin` · `zftpd-ps5-v<ver>.elf` |
 
@@ -416,6 +419,14 @@ recovery and never acts as an instance lock.
 ```bash
 ./build/macos/release/zftpd-macos-<arch>-v<version> [-p <port>] [-d <root>]
 ```
+
+### PS3
+
+Experimental: tested in the RPCS3 emulator, not yet on a console.  
+Start the `.self` from a homebrew-enabled console, then connect to `<console ip>:2121`.
+The root lists the console mount points (`dev_hdd0`, `dev_usb000`, ...). The
+server runs until you quit it from the XMB. It has no web UI and shows no on-screen
+notification: the address is printed on the TTY only.
 
 ### PS4
 

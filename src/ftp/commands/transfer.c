@@ -672,9 +672,9 @@ ftp_error_t cmd_STOR(ftp_session_t *session, const char *args) {
       }
     }
 
-    pthread_mutex_destroy(&pipe.mtx);
     pthread_cond_destroy(&pipe.cv_ready);
     pthread_cond_destroy(&pipe.cv_free);
+    pthread_mutex_destroy(&pipe.mtx);
     ftp_buffer_release(buf0);
     ftp_buffer_release(buf1);
   }

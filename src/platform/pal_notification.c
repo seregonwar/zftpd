@@ -108,6 +108,24 @@ void pal_notification_send_ex(const char *message, const char *icon_name) {
   }
 }
 
+#elif defined(PLATFORM_PS3)
+
+#include <stdio.h>
+
+/* No notification service without the XMB plugin API: write to the TTY. */
+int pal_notification_init(void) { return 0; }
+
+void pal_notification_shutdown(void) {}
+
+void pal_notification_send(const char *message) {
+  pal_notification_send_ex(message, NULL);
+}
+
+void pal_notification_send_ex(const char *message, const char *icon_name) {
+  (void)icon_name;
+  if (message != NULL) printf("[zftpd - ps3] %s\n", message);
+}
+
 #else
 
 #include <stddef.h>

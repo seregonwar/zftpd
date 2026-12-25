@@ -996,6 +996,59 @@ int main(void) {
   _exit(EXIT_SUCCESS);
 }
 
+#elif defined(PLATFORM_PS3)
+
+#include <sysutil/sysutil.h>
+
+/* The XMB asks a title to quit through this callback; ignoring it would make
+ * the console wait and then kill the process. */
+static void ps3_sysutil_callback(u64 status, u64 param, void *user) {
+  (void)param;
+  (void)user;
+  if (status == SYSUTIL_EXIT_GAME) g_shutdown_requested = 1;
+}
+
+int main(void) {
+  printf("[zftpd - ps3] Version " RELEASE_VERSION "\n");
+  install_signal_handlers();
+  (void)sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, ps3_sysutil_callback, NULL);
+
+  if (pal_network_init() != FTP_OK) {
+    printf("[zftpd - ps3] Network initialization failed\n");
+    return EXIT_FAILURE;
+  }
+
+  /* "/" lists the console mount points: dev_hdd0, dev_usb000, dev_bdvd... */
+  ftp_error_t err =
+      ftp_server_init(&g_server_ctx, "0.0.0.0", FTP_DEFAULT_PORT, "/");
+  if (err == FTP_OK) err = ftp_server_start(&g_server_ctx);
+  if (err != FTP_OK) {
+    printf("[zftpd - ps3] FTP server failed to start: %d\n", (int)err);
+    ftp_server_cleanup(&g_server_ctx);
+    pal_network_fini();
+    return EXIT_FAILURE;
+  }
+
+  char ip_address[INET_ADDRSTRLEN] = "0.0.0.0";
+  (void)pal_network_get_primary_ip(ip_address, sizeof(ip_address));
+  char message[64];
+  (void)snprintf(message, sizeof(message), "FTP: %s:%u", ip_address,
+                 (unsigned)FTP_DEFAULT_PORT);
+  pal_notification_send(message);
+
+  while (!g_shutdown_requested) {
+    (void)sysUtilCheckCallback();
+    usleep(100000);
+  }
+
+  printf("[zftpd - ps3] Shutting down...\n");
+  ftp_server_stop(&g_server_ctx);
+  ftp_server_cleanup(&g_server_ctx);
+  pal_network_fini();
+  (void)sysUtilUnregisterCallback(SYSUTIL_EVENT_SLOT0);
+  return EXIT_SUCCESS;
+}
+
 #else /* POSIX / Linux */
 
 /**

@@ -69,6 +69,8 @@ SOFTWARE.
 #define FTP_STREAM_BUFFER_SIZE 1048576U /* 1 MB  — PS5 has plenty of RAM  */
 #elif defined(PS4) || defined(PLATFORM_PS4)
 #define FTP_STREAM_BUFFER_SIZE 262144U /* 256 KB                         */
+#elif defined(PLATFORM_PS3)
+#define FTP_STREAM_BUFFER_SIZE 131072U /* 128 KB — 256 MB of RAM in total */
 #else
 #define FTP_STREAM_BUFFER_SIZE 524288U /* 512 KB — saturates GbE links   */
 #endif
@@ -84,7 +86,11 @@ SOFTWARE.
  * @note Each client requires ~2KB of memory plus thread stack
  */
 #ifndef FTP_MAX_SESSIONS
+#if defined(PLATFORM_PS3)
+#define FTP_MAX_SESSIONS 8U
+#else
 #define FTP_MAX_SESSIONS 32U
+#endif
 #endif
 
 /**
@@ -151,6 +157,8 @@ SOFTWARE.
 #define FTP_BUFFER_SIZE 1048576U /* 1 MB    */
 #elif defined(PS4) || defined(PLATFORM_PS4)
 #define FTP_BUFFER_SIZE 262144U /* 256 KB  */
+#elif defined(PLATFORM_PS3)
+#define FTP_BUFFER_SIZE 65536U /* 64 KB   */
 #else
 #define FTP_BUFFER_SIZE 524288U /* 512 KB  */
 #endif
@@ -255,14 +263,14 @@ SOFTWARE.
  * Enable ChaCha20 stream encryption (AUTH XCRYPT)
  *
  *   ON  (1) : Linux, macOS — encrypts ctrl + data channels
- *   OFF (0) : PS4, PS5    — local-network trust, no overhead
+ *   OFF (0) : PS3, PS4, PS5 — local-network trust, no overhead
  *
  * @note Encryption is negotiated per-session via AUTH XCRYPT.
  *       Clients that do not send AUTH XCRYPT transfer in cleartext.
  */
 #ifndef FTP_ENABLE_CRYPTO
 #if defined(PS4) || defined(PS5) || defined(PLATFORM_PS4) ||                   \
-    defined(PLATFORM_PS5)
+    defined(PLATFORM_PS5) || defined(PLATFORM_PS3)
 #define FTP_ENABLE_CRYPTO 0
 #else
 #define FTP_ENABLE_CRYPTO 1
@@ -374,6 +382,8 @@ SOFTWARE.
 #define FTP_TCP_RCVBUF 4194304U /* 4 MB — absorb PFS write latency */
 #elif defined(PS4) || defined(PLATFORM_PS4)
 #define FTP_TCP_RCVBUF 4194304U /* 4 MB — same reason: PFS crypto stalls recv */
+#elif defined(PLATFORM_PS3)
+#define FTP_TCP_RCVBUF 131072U /* 128 KB — the network stack owns little memory */
 #else
 #define FTP_TCP_RCVBUF 1048576U /* 1 MB — generic default          */
 #endif
@@ -456,6 +466,8 @@ SOFTWARE.
 #ifndef FTP_THREAD_STACK_SIZE
 #if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
 #define FTP_THREAD_STACK_SIZE 524288U
+#elif defined(PLATFORM_PS3)
+#define FTP_THREAD_STACK_SIZE 131072U
 #else
 #define FTP_THREAD_STACK_SIZE 65536U
 #endif

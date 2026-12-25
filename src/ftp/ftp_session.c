@@ -45,6 +45,9 @@ SOFTWARE.
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
+#if defined(PLATFORM_PS3)
+#include <net/poll.h>
+#endif
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
@@ -403,6 +406,17 @@ static int wait_fd_ready(int fd, int for_write, uint32_t timeout_ms) {
     return -1;
   }
 
+#if defined(PLATFORM_PS3)
+  /* PSL1GHT tags socket descriptors with a high bit: FD_SET() would write far
+   * outside the fd_set.  Its poll() strips the tag. */
+  struct pollfd pfd;
+  memset(&pfd, 0, sizeof(pfd));
+  pfd.fd = fd;
+  pfd.events = (for_write != 0) ? POLLOUT : POLLIN;
+  int ready = poll(&pfd, 1U, (int)timeout_ms);
+  if (ready == 0) errno = ETIMEDOUT;
+  return ready;
+#else
   fd_set rfds;
   fd_set wfds;
 
@@ -439,6 +453,7 @@ static int wait_fd_ready(int fd, int for_write, uint32_t timeout_ms) {
     }
     return rc;
   }
+#endif
 }
 
 static uint64_t monotonic_ns(void) {

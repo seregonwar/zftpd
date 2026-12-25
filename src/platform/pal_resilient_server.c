@@ -81,6 +81,12 @@ int pal_listen_fd_alive(int fd) {
     return 0;
   }
 
+#if defined(PLATFORM_PS3)
+  /* SO_TYPE is not answered here: a descriptor that reports its pending error
+   * is alive. */
+  return getsockopt(fd, SOL_SOCKET, SO_ERROR, &type, &len) == 0;
+#endif
+
   if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) != 0) {
     return 0;
   }

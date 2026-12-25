@@ -121,7 +121,7 @@ ftp_error_t pal_network_init(void) {
  */
 void pal_network_fini(void) {
 #if defined(PLATFORM_PS3)
-  netFinalize();
+  netDeinitialize();
 #else
   /* POSIX / Orbis: No cleanup needed */
 #endif
@@ -342,6 +342,7 @@ ftp_error_t pal_socket_configure_data(socket_t fd) {
                                 FTP_DATA_IO_TIMEOUT_MS);
 
   /*----------- SO_LINGER (flush before close) -------------*/
+#if !defined(PLATFORM_PS3) /* RPCS3 on Windows never closes a lingering socket */
   {
     struct linger lg;
     lg.l_onoff = 1;
@@ -349,6 +350,7 @@ ftp_error_t pal_socket_configure_data(socket_t fd) {
     ret = PAL_SETSOCKOPT(fd, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg));
     (void)ret;
   }
+#endif
 
   /*----------- Keepalive -----------------------------------*/
 #if FTP_TCP_KEEPALIVE
@@ -386,6 +388,14 @@ ftp_error_t pal_socket_set_nonblocking(socket_t fd) {
     return FTP_ERR_INVALID_PARAM;
   }
 
+#if defined(PLATFORM_PS3)
+  /* lv2 sockets are not file descriptors: fcntl() does not reach them. */
+  int nonblocking = 1;
+  if (PAL_SETSOCKOPT(fd, SOL_SOCKET, SO_NBIO, &nonblocking,
+                     sizeof(nonblocking)) < 0) {
+    return FTP_ERR_SOCKET_SEND;
+  }
+#else
   /* POSIX: Use fcntl */
   int flags = fcntl(fd, F_GETFL, 0);
   if (flags < 0) {
@@ -395,6 +405,7 @@ ftp_error_t pal_socket_set_nonblocking(socket_t fd) {
   if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
     return FTP_ERR_SOCKET_SEND;
   }
+#endif
 
   return FTP_OK;
 }
@@ -407,6 +418,13 @@ ftp_error_t pal_socket_set_blocking(socket_t fd) {
     return FTP_ERR_INVALID_PARAM;
   }
 
+#if defined(PLATFORM_PS3)
+  int nonblocking = 0;
+  if (PAL_SETSOCKOPT(fd, SOL_SOCKET, SO_NBIO, &nonblocking,
+                     sizeof(nonblocking)) < 0) {
+    return FTP_ERR_SOCKET_SEND;
+  }
+#else
   /* POSIX: Use fcntl */
   int flags = fcntl(fd, F_GETFL, 0);
   if (flags < 0) {
@@ -416,6 +434,7 @@ ftp_error_t pal_socket_set_blocking(socket_t fd) {
   if (fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) < 0) {
     return FTP_ERR_SOCKET_SEND;
   }
+#endif
 
   return FTP_OK;
 }
@@ -572,6 +591,7 @@ ftp_error_t pal_make_sockaddr(const char *ip, uint16_t port,
   return FTP_OK;
 }
 
+#if !defined(PLATFORM_PS3) /* no IPv6 stack; only the web server uses it */
 /**
  * @brief Create sockaddr from IP:port string with IPv6 bracket support
  *
@@ -670,6 +690,7 @@ ftp_error_t pal_make_sockaddr_ex(const char *addr_str,
   *out_len = (socklen_t)sizeof(struct sockaddr_in);
   return FTP_OK;
 }
+#endif
 
 ftp_error_t pal_network_get_primary_ip(char *buffer, size_t size) {
   if (buffer == NULL) {
