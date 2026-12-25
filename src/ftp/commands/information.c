@@ -140,6 +140,7 @@ ftp_error_t cmd_FEAT(ftp_session_t *session, const char *args) {
    *   REST STREAM
    *   APPE
    *   UTF8
+   *   XZFTPD-RETR RAW-ONLY (PS4/PS5)
    *   XZFTPD INSTANCE <hex>
    *  211 End
    */
@@ -174,6 +175,9 @@ ftp_error_t cmd_FEAT(ftp_session_t *session, const char *args) {
                             " CPTO",
                             " COPY",
                             " SITE CHMOD",
+#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
+                            " XZFTPD-RETR RAW-ONLY",
+#endif
                             feat_instance,
                             "End"};
 

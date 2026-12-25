@@ -115,14 +115,21 @@ static int test_feat_reply(ftp_session_t *session, int peer_fd) {
   CHECK(read_reply_line(peer_fd, line, sizeof(line)) == 0);
   CHECK(strncmp(line, "211-", 4U) == 0);
   size_t features = 0U;
+  size_t raw_only = 0U;
   while (features < 64U) {
     CHECK(read_reply_line(peer_fd, line, sizeof(line)) == 0);
     if (strcmp(line, "211 End\r\n") == 0) {
       CHECK(features > 0U);
+#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
+      CHECK(raw_only == 1U);
+#else
+      CHECK(raw_only == 0U);
+#endif
       return 0;
     }
     /* RFC 2389: exactly one space before each feature label. */
     CHECK(line[0] == ' ' && line[1] > ' ');
+    if (strcmp(line, " XZFTPD-RETR RAW-ONLY\r\n") == 0) raw_only++;
     features++;
   }
   return -1;

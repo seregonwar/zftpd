@@ -150,6 +150,11 @@ This is the physical ceiling of a 1 GbE connection. It is achieved out of the bo
 | Site extensions | `SITE CHMOD` — change Unix permission bits |
 | Encryption | `AUTH XCRYPT` — ChaCha20 with PSK *(opt-in)* |
 
+On PS4 and PS5, `FEAT` includes the vendor feature `XZFTPD-RETR RAW-ONLY`.
+It means binary FTP downloads return the bytes stored on disk, including
+the original container for SELF files. An absent feature leaves this
+behavior unknown. HTTP download settings do not affect FTP.
+
 </details>
 
 ---
@@ -460,7 +465,7 @@ Custom console toasts are available via `GET /api/notify?text=Hello` (useful for
 
 The System view also drives the hardware: fan threshold, network-listener restart and **Blu-ray eject** (`POST /api/system/eject`, hidden on Digital Edition consoles). The eject path comes from [BD-EJ](https://github.com/seregonwar/BD-EJ).
 
-Downloads and previews send the raw file bytes. Console **SELF containers** can be requested decrypted instead, exactly like the FTP path does: enable *Settings → Downloads → Decrypt protected files* (or pass `?decrypt=1` to `/api/file/get`). The kernel pager is swapped in for that transfer only, so every other file — and every other client — keeps getting the on-disk bytes untouched.
+HTTP downloads and previews return raw file bytes by default. The web interface offers an optional setting for console **SELF containers**: enable *Settings → Downloads → Decrypt protected files* (or pass `?decrypt=1` to `/api/file/get`). The kernel pager is swapped in for that transfer only, so every other file — and every other client — keeps getting the on-disk bytes untouched.
 
 Some containers cannot be decrypted by the kernel pager (no loadable segments, unsupported layout). These used to be sent as the encrypted container with no hint at all; now the request stops with `422` and a JSON body naming the reason, and `GET /api/file/decrypt_check?path=…` reports `{"self":…,"decryptable":…,"reason":…}` so the browser can warn before the download starts. Disabling the option still gives you the untouched container.
 
