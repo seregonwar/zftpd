@@ -8,6 +8,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Keep both external locations in catalogue, repair and lookup searches. */
+#define GAMES_EXTERNAL_APP_ROOTS "/mnt/ext0/user/app", "/mnt/ext1/user/app"
+
 /* Shared metadata/catalog primitives. */
 int games_sfo_get_string(const uint8_t *, size_t, const char *, char *, size_t);
 int games_json_get_string(const char *, const char *, char *, size_t);
@@ -52,7 +55,9 @@ int games_install_state_refresh(games_install_snapshot_t *);
 
 #if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
 int games_psx_uninstall(const char *, int *);
+enum { GAMES_REPAIR_NOT_INSTALLED = -4 };
 int games_psx_repair_appdb_visibility(const char *, int *, int *);
+int games_psx_repair_appdb_visibility_at(const char *, const char *, int *, int *);
 #if ENABLE_PKG_INSTALL
 /* slot: 0 = internal storage, 1 = extended storage.
    delete_source: remove the package once the task has taken it. */

@@ -64,7 +64,8 @@ var ZFTPD = ZFTPD || {};
       var path = g.path || '';
       var name = g.name || id || 'Installed title';
       _uniqueGames.push({
-        fingerprint: id || path || name,
+        fingerprint: encodeURIComponent(path || id || name),
+        label: (id || path || 'Installed') + (/^\/mnt\/ext[01]\//.test(path) ? ' / ' + path.split('/')[2] : ''),
         id: id,
         name: name,
         path: path,
@@ -95,7 +96,7 @@ var ZFTPD = ZFTPD || {};
       card.innerHTML = '<div class="dash-game-cover placeholder">' + ICO.gamepad + '</div>' +
         '<div class="dash-game-info">' +
           '<div class="dash-game-title" title="' + Z.h(ug.name) + '">' + Z.h(ug.name) + '</div>' +
-          '<div class="dash-game-id">' + Z.h(ug.id || ug.path || 'Installed') + '</div>' +
+          '<div class="dash-game-id">' + Z.h(ug.label) + '</div>' +
         '</div>';
 
       (function (fp) {
@@ -139,7 +140,7 @@ var ZFTPD = ZFTPD || {};
 
     if (ug.path) {
       html +=
-        '<button class="dash-loc-secondary" onclick="ZFTPD.dashboard.navTo(\'' + Z.E(ug.path) + '\')">' +
+        '<button class="dash-loc-secondary" onclick="ZFTPD.dashboard.navTo(\'' + jsq(Z.E(ug.path)) + '\')">' +
           ICO.folder + '<span>Browse App Folder</span>' +
         '</button>';
     }
@@ -171,7 +172,7 @@ var ZFTPD = ZFTPD || {};
     if (d) d.parentNode.removeChild(d);
     
     Z.switchView('explorer');
-    setTimeout(function() { if(Z.explorer) Z.explorer.nav(Z.parent(path) || '/'); }, 100);
+    setTimeout(function() { if(Z.explorer) Z.explorer.nav(path); }, 100);
   };
 
   /* ── Load recent files ── */
@@ -297,7 +298,7 @@ var ZFTPD = ZFTPD || {};
             '<div class="dash-game-cover placeholder">' + ICO.gamepad + '</div>' +
             '<div class="dash-game-info">' +
               '<div class="dash-game-title" title="'+Z.h(ug.name)+'">' + Z.h(ug.name) + '</div>' +
-              '<div class="dash-game-id">' + Z.h(ug.id || ug.path || 'Installed') + '</div>' +
+              '<div class="dash-game-id">' + Z.h(ug.label) + '</div>' +
             '</div>' +
           '</div>';
       }

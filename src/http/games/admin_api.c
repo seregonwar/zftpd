@@ -34,8 +34,8 @@ static http_response_t *api_games_installed(const http_request_t *request) {
 
   int first = 1;
   size_t count_added = 0U;
-  const char *bases[] = {"/user/app", "/system_ex/app", "/mnt/ext0/user/app",
-                         "/mnt/ext1/user/app", NULL};
+  const char *bases[] = {"/user/app", "/system_ex/app",
+                         GAMES_EXTERNAL_APP_ROOTS, NULL};
   for (size_t bi = 0; bases[bi] != NULL; bi++) {
     if (games_append_installed_entries(bases[bi], body, GAMES_BODY_CAP,
                                            &pos, &first,
@@ -180,7 +180,7 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
     return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR, "Out of memory");
   }
 
-  const char *bases[] = {"/user/app", "/system_ex/app", "/mnt/ext0/user/app",
+  const char *bases[] = {"/user/app", "/system_ex/app", GAMES_EXTERNAL_APP_ROOTS,
                          "/user/appmeta", "/system_data/priv/appmeta", NULL};
 
 #if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
@@ -199,6 +199,10 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
       int r =
           games_psx_repair_appdb_visibility(requested_id, &touched_tables,
                                                 &touched_rows);
+      if (r == GAMES_REPAIR_NOT_INSTALLED) {
+        return http_api_error_json(HTTP_STATUS_404_NOT_FOUND,
+                                   "Installed game directory not found");
+      }
       if (r == 0) {
         sqlite_available = 1;
         repaired_titles = 1;
@@ -207,7 +211,7 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
       }
     }
   } else {
-    const char *repair_bases[] = {"/user/app", "/mnt/ext0/user/app",
+    const char *repair_bases[] = {"/user/app", GAMES_EXTERNAL_APP_ROOTS,
                                   "/system_ex/app", NULL};
     for (size_t bi = 0; repair_bases[bi] != NULL; bi++) {
       DIR *d = opendir(repair_bases[bi]);
@@ -245,9 +249,8 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
 
         int touched_tables = 0;
         int touched_rows = 0;
-        int r =
-            games_psx_repair_appdb_visibility(title_id, &touched_tables,
-                                                  &touched_rows);
+        int r = games_psx_repair_appdb_visibility_at(
+            title_id, repair_bases[bi], &touched_tables, &touched_rows);
         if (r == 0) {
           sqlite_available = 1;
           repaired_titles++;
