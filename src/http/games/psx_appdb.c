@@ -377,6 +377,7 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
   (void)games_read_installed_sfo_field(app_dir, "CATEGORY", category,
                                        sizeof(category));
   /* Missing SFO fields must not become permanent placeholder values. */
+  int incomplete_metadata = 0;
   int have_metadata = title_name[0] && content_id[0] && category[0];
   (void)snprintf(meta_path, sizeof(meta_path), "/user/appmeta/%s", title_id);
 
@@ -385,13 +386,13 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
     int n = snprintf(q, sizeof(q),
                      "SELECT COUNT(*) FROM \"%s\" WHERE titleId='%s'",
                      tables.names[i], title_id);
-    int row_exists = 0;
+    int row_missing = 0;
     if (n > 0 && (size_t)n < sizeof(q)) {
       appdb_int_result_t cnt;
       memset(&cnt, 0, sizeof(cnt));
       if (sql.exec(db, q, psx_appdb_read_int_cb, &cnt, &err) == 0 &&
-          cnt.have_value && cnt.value > 0) {
-        row_exists = 1;
+          cnt.have_value) {
+        row_missing = cnt.value == 0;
       }
       if (err != NULL) {
         sql.free_fn(err);
@@ -399,7 +400,12 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
       }
     }
 
-    if (!row_exists && have_metadata) {
+    if (row_missing && !have_metadata) {
+      /* Other profiles may already have a row that can still be repaired. */
+      incomplete_metadata = 1;
+      continue;
+    }
+    if (row_missing) {
       if (psx_appdb_insert_missing_from_template(&sql, db, tables.names[i],
                                                  title_id, title_name,
                                                  meta_path, content_id,
@@ -488,7 +494,7 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
   if (out_rows) {
     *out_rows = total_rows;
   }
-  return 0;
+  return incomplete_metadata ? GAMES_REPAIR_INCOMPLETE_METADATA : 0;
 }
 
 #endif /* PLATFORM_PS4 || PLATFORM_PS5 */

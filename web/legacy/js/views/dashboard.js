@@ -128,9 +128,15 @@ var ZFTPD = ZFTPD || {};
             '</div>' +
             '<button class="close-btn" onclick="var d=document.getElementById(\'dash-action-modal\');if(d)d.parentNode.removeChild(d);">' + ICO.x + '</button>' +
           '</div>' +
-          '<div class="dash-loc-box-sub">' + Z.h(ug.path || 'Installed app') + '</div>' +
-          '<div class="dash-loc-actions">';
+          '<div class="dash-loc-box-sub">' + Z.h(ug.path || 'Installed app') + '</div>';
 
+    if (ug.id && _uniqueGames.some(function (other) {
+      return other.id === ug.id && other.path !== ug.path;
+    })) {
+      html += '<div class="dash-loc-box-sub">Launch uses the title ID. The console chooses the copy.</div>';
+    }
+
+    html += '<div class="dash-loc-actions">';
     if (ug.id || ug.path) {
       html += 
         '<button class="dash-loc-primary" onclick="ZFTPD.dashboard.launchGame(\'' + jsq(fp) + '\')">' +

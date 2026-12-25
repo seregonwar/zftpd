@@ -72,7 +72,8 @@ var ZFTPD = ZFTPD || {};
           if (r && r.sqlite_repair) {
             extra = ' • SQL rows ' + (r.sqlite_repair.rows || 0);
           }
-          Z.toast(((r && r.message) || 'Visibility repaired') + extra, 'ok');
+          var incomplete = r && r.sqlite_repair && r.sqlite_repair.incomplete_metadata;
+          Z.toast(((r && r.message) || 'Visibility repaired') + extra, incomplete ? 'wn' : 'ok');
           loadInstalled();
         }).catch(function (e) {
           Z.toast('Repair failed: ' + (e && e.message ? e.message : 'error'), 'er');
@@ -474,6 +475,10 @@ var ZFTPD = ZFTPD || {};
   function repairTitleVisibility(titleId, silent) {
     if (!titleId) return;
     Z.api.gamesRepairVisibility(titleId).then(function (r) {
+      if (r && r.ok === false) {
+        if (!silent) Z.toast(r.message || 'Repair incomplete', 'wn');
+        return;
+      }
       var rows = (r && r.sqlite_repair && typeof r.sqlite_repair.rows === 'number')
         ? r.sqlite_repair.rows
         : 0;

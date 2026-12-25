@@ -55,7 +55,7 @@ int games_install_state_refresh(games_install_snapshot_t *);
 
 #if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
 int games_psx_uninstall(const char *, int *);
-enum { GAMES_REPAIR_NOT_INSTALLED = -4 };
+enum { GAMES_REPAIR_NOT_INSTALLED = -4, GAMES_REPAIR_INCOMPLETE_METADATA = -5 };
 int games_psx_repair_appdb_visibility(const char *, int *, int *);
 int games_psx_repair_appdb_visibility_at(const char *, const char *, int *, int *);
 #if ENABLE_PKG_INSTALL

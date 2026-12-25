@@ -161,6 +161,7 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
   int first = 1;
   size_t count_added = 0U;
   int repaired_titles = 0;
+  int incomplete_titles = 0;
   int repaired_tables = 0;
   int repaired_rows = 0;
   int sqlite_available = 0;
@@ -172,12 +173,6 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
     for (size_t i = 0; requested_id[i] != '\0'; i++) {
       requested_id[i] = (char)toupper((unsigned char)requested_id[i]);
     }
-  }
-
-  if (http_buf_append_cstr(body, sizeof(body), &pos,
-                      "{\"ok\":true,\"message\":\"Visibility reindex completed\",\"scanned\":[") !=
-      0) {
-    return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR, "Out of memory");
   }
 
   const char *bases[] = {"/user/app", "/system_ex/app", GAMES_EXTERNAL_APP_ROOTS,
@@ -203,9 +198,10 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
         return http_api_error_json(HTTP_STATUS_404_NOT_FOUND,
                                    "Installed game directory not found");
       }
-      if (r == 0) {
+      if (r == 0 || r == GAMES_REPAIR_INCOMPLETE_METADATA) {
         sqlite_available = 1;
-        repaired_titles = 1;
+        repaired_titles = (r == 0);
+        incomplete_titles = (r == GAMES_REPAIR_INCOMPLETE_METADATA);
         repaired_tables += touched_tables;
         repaired_rows += touched_rows;
       }
@@ -251,9 +247,10 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
         int touched_rows = 0;
         int r = games_psx_repair_appdb_visibility_at(
             title_id, repair_bases[bi], &touched_tables, &touched_rows);
-        if (r == 0) {
+        if (r == 0 || r == GAMES_REPAIR_INCOMPLETE_METADATA) {
           sqlite_available = 1;
-          repaired_titles++;
+          if (r == 0) repaired_titles++;
+          else incomplete_titles++;
           repaired_tables += touched_tables;
           repaired_rows += touched_rows;
         }
@@ -262,6 +259,20 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
     }
   }
 #endif
+
+  const char *message = "Visibility reindex completed";
+  if (incomplete_titles) {
+    message = requested_id[0]
+        ? "Cannot restore the missing home screen entry because game metadata is incomplete."
+        : "Some home screen entries could not be restored because game metadata is incomplete.";
+  }
+  int prefix = snprintf(body, sizeof(body),
+                        "{\"ok\":%s,\"message\":\"%s\",\"scanned\":[",
+                        incomplete_titles && !repaired_titles ? "false" : "true", message);
+  if (prefix < 0 || (size_t)prefix >= sizeof(body)) {
+    return http_api_error_json(HTTP_STATUS_500_INTERNAL_ERROR, "Response too large");
+  }
+  pos = (size_t)prefix;
 
   for (size_t i = 0; bases[i] != NULL; i++) {
     if (!first) {
@@ -303,35 +314,19 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
   (void)http_buf_append_cstr(body, sizeof(body), &pos,
                         sqlite_available ? "true" : "false");
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"titles\":");
-  {
-    char num[32];
-    int n = snprintf(num, sizeof(num), "%d", repaired_titles);
-    if (n > 0 && (size_t)n < sizeof(num)) {
-      (void)http_buf_append_bytes(body, sizeof(body), &pos, num, (size_t)n);
-    }
-  }
+  (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)repaired_titles);
+  (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"incomplete_metadata\":");
+  (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)incomplete_titles);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"tables\":");
-  {
-    char num[32];
-    int n = snprintf(num, sizeof(num), "%d", repaired_tables);
-    if (n > 0 && (size_t)n < sizeof(num)) {
-      (void)http_buf_append_bytes(body, sizeof(body), &pos, num, (size_t)n);
-    }
-  }
+  (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)repaired_tables);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, ",\"rows\":");
-  {
-    char num[32];
-    int n = snprintf(num, sizeof(num), "%d", repaired_rows);
-    if (n > 0 && (size_t)n < sizeof(num)) {
-      (void)http_buf_append_bytes(body, sizeof(body), &pos, num, (size_t)n);
-    }
-  }
+  (void)http_buf_append_u64(body, sizeof(body), &pos, (uint64_t)repaired_rows);
   (void)http_buf_append_cstr(body, sizeof(body), &pos, "}}");
 
   http_response_t *resp = http_response_create(HTTP_STATUS_200_OK);
   http_response_add_header(resp, "Content-Type", "application/json");
   http_response_add_header(resp, "Cache-Control", "no-store");
-  http_response_set_body(resp, body, strlen(body));
+  http_response_set_body(resp, body, pos);
   return resp;
 }
 

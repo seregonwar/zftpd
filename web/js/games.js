@@ -618,7 +618,12 @@
   dom.repairAll.addEventListener('click', function () {
     dom.repairAll.disabled = true;
     api.gameRepair().then(function (res) {
-      ZF.toast(repairMessage(res), { type: 'success' });
+      var incomplete = res && res.sqlite_repair && res.sqlite_repair.incomplete_metadata;
+      if (incomplete) {
+        ZF.toast('Incomplete metadata prevented repair for ' + ZF.plural(incomplete, 'title') + '.', { type: 'warning' });
+      } else {
+        ZF.toast(repairMessage(res), { type: 'success' });
+      }
       return load();
     }, function (err) { ZF.toastError(err, 'Repair failed'); }).then(function () { dom.repairAll.disabled = !games.length; });
   });
