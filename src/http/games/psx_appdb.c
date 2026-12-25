@@ -208,7 +208,7 @@ static int psx_appdb_insert_missing_from_template(psx_sqlite_api_t *sql,
     return -1;
   }
 
-  char esc_tid[96], esc_tname[512], esc_meta[256], esc_cid[160], esc_cat[64];
+  char esc_tid[96], esc_tname[512], esc_meta[256], esc_cid[256], esc_cat[64];
   psx_sql_escape_text(title_id, esc_tid, sizeof(esc_tid));
   psx_sql_escape_text(title_name ? title_name : title_id, esc_tname,
                       sizeof(esc_tname));
@@ -302,16 +302,34 @@ static int psx_appdb_insert_missing_from_template(psx_sqlite_api_t *sql,
 }
 
 int games_psx_repair_appdb_visibility(const char *title_id,
-                                                 int *out_tables,
-                                                 int *out_rows) {
+                                      int *out_tables, int *out_rows) {
+  return games_psx_repair_appdb_visibility_at(title_id, NULL, out_tables, out_rows);
+}
+
+int games_psx_repair_appdb_visibility_at(const char *title_id,
+                                         const char *scan_root,
+                                         int *out_tables, int *out_rows) {
   if (out_tables) {
     *out_tables = 0;
   }
   if (out_rows) {
     *out_rows = 0;
   }
-  if (title_id == NULL || title_id[0] == '\0') {
+  if (!games_is_valid_title_id(title_id)) {
     return -1;
+  }
+
+  char app_dir[FTP_PATH_MAX];
+  if (games_resolve_installed_app_dir(title_id, app_dir, sizeof(app_dir)) != 0) {
+    return GAMES_REPAIR_NOT_INSTALLED;
+  }
+
+  /* One database row per title. Repair only the preferred copy during a scan. */
+  if (scan_root != NULL) {
+    size_t len = strlen(scan_root);
+    if (strncmp(app_dir, scan_root, len) != 0 || app_dir[len] != '/') {
+      return GAMES_REPAIR_NOT_INSTALLED;
+    }
   }
 
   psx_sqlite_api_t sql;
@@ -323,6 +341,10 @@ int games_psx_repair_appdb_visibility(const char *title_id,
   int rc = sql.open_v2("/system_data/priv/mms/app.db", &db,
                        SQLITE_OPEN_READWRITE, NULL);
   if (rc != 0 || db == NULL) {
+    /* SQLite can return a handle even when opening the database fails. */
+    if (db != NULL) {
+      (void)sql.close(db);
+    }
     if (sql.lib_handle != NULL) {
       dlclose(sql.lib_handle);
     }
@@ -333,96 +355,102 @@ int games_psx_repair_appdb_visibility(const char *title_id,
   memset(&tables, 0, sizeof(tables));
 
   char *err = NULL;
-  (void)sql.exec(db,
-                 "SELECT name FROM sqlite_master WHERE type='table' AND name "
-                 "LIKE 'tbl_appbrowse_%'",
-                 psx_appdb_collect_tables_cb, &tables, &err);
+  rc = sql.exec(db,
+                "SELECT name FROM sqlite_master WHERE type='table' AND name "
+                "LIKE 'tbl_appbrowse_%'",
+                psx_appdb_collect_tables_cb, &tables, &err);
   if (err != NULL) {
     sql.free_fn(err);
     err = NULL;
   }
+  /* Verify every profile before writing. A failed count must not be
+   * interpreted as an existing row or leave earlier profiles half repaired. */
+  unsigned char missing[sizeof(tables.names) / sizeof(tables.names[0])];
+  for (size_t i = 0; rc == 0 && i < tables.count; i++) {
+    char q[1024];
+    int n = snprintf(q, sizeof(q),
+                     "SELECT COUNT(*) FROM \"%s\" WHERE titleId='%s'",
+                     tables.names[i], title_id);
+    appdb_int_result_t cnt = {0};
+    if (n <= 0 || (size_t)n >= sizeof(q)) {
+      rc = -1;
+      break;
+    }
+    rc = sql.exec(db, q, psx_appdb_read_int_cb, &cnt, &err);
+    if (err != NULL) {
+      sql.free_fn(err);
+      err = NULL;
+    }
+    if (rc != 0 || !cnt.have_value) {
+      rc = -1;
+      break;
+    }
+    missing[i] = cnt.value == 0;
+  }
+  if (rc != 0 || tables.count == 0) {
+    (void)sql.close(db);
+    if (sql.lib_handle != NULL) {
+      dlclose(sql.lib_handle);
+    }
+    return -3;
+  }
 
   int total_rows = 0;
   int touched_tables = 0;
+  int failed_update = 0;
 
-  char app_dir[FTP_PATH_MAX] = {0};
   char title_name[256] = {0};
   char content_id[128] = {0};
   char category[32] = {0};
   char meta_path[FTP_PATH_MAX] = {0};
 
-  if (games_resolve_installed_app_dir(title_id, app_dir, sizeof(app_dir)) ==
-      0) {
-    char tid_tmp[64] = {0};
-    (void)games_read_installed_sfo(app_dir, tid_tmp, sizeof(tid_tmp), title_name,
-                                  sizeof(title_name));
-    (void)games_read_installed_sfo_field(app_dir, "CONTENT_ID", content_id,
-                                        sizeof(content_id));
-    (void)games_read_installed_sfo_field(app_dir, "CATEGORY", category,
-                                        sizeof(category));
-  }
-  if (title_name[0] == '\0') {
-    (void)snprintf(title_name, sizeof(title_name), "%s", title_id);
-  }
-  if (content_id[0] == '\0') {
-    (void)snprintf(content_id, sizeof(content_id), "FAKE0000-%s_00-0000000000000000",
-                   title_id);
-  }
-  if (category[0] == '\0') {
-    (void)snprintf(category, sizeof(category), "gd");
-  }
+  char tid_tmp[64];
+  (void)snprintf(tid_tmp, sizeof(tid_tmp), "%s", title_id);
+  (void)games_read_installed_sfo(app_dir, tid_tmp, sizeof(tid_tmp), title_name,
+                                 sizeof(title_name));
+  (void)games_read_installed_sfo_field(app_dir, "CONTENT_ID", content_id,
+                                       sizeof(content_id));
+  (void)games_read_installed_sfo_field(app_dir, "CATEGORY", category,
+                                       sizeof(category));
+  /* Missing SFO fields must not become permanent placeholder values. */
+  int incomplete_metadata = 0;
+  int have_metadata = title_name[0] && content_id[0] && category[0];
   (void)snprintf(meta_path, sizeof(meta_path), "/user/appmeta/%s", title_id);
 
   for (size_t i = 0; i < tables.count; i++) {
     char q[1024];
-    int n = snprintf(q, sizeof(q),
-                     "SELECT COUNT(*) FROM \"%s\" WHERE titleId='%s'",
-                     tables.names[i], title_id);
-    int row_exists = 0;
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      appdb_int_result_t cnt;
-      memset(&cnt, 0, sizeof(cnt));
-      if (sql.exec(db, q, psx_appdb_read_int_cb, &cnt, &err) == 0 &&
-          cnt.have_value && cnt.value > 0) {
-        row_exists = 1;
-      }
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
+    if (missing[i] && !have_metadata) {
+      /* Other profiles may already have a row that can still be repaired. */
+      incomplete_metadata = 1;
+      continue;
     }
-
-    if (!row_exists) {
-      if (psx_appdb_insert_missing_from_template(&sql, db, tables.names[i],
-                                                 title_id, title_name,
-                                                 meta_path, content_id,
-                                                 category) == 0) {
-        int ins = sql.changes(db);
-        if (ins > 0) {
-          touched_tables++;
-          total_rows += ins;
-        }
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                     "UPDATE \"%s\" SET visible=1 WHERE titleId='%s'",
-                     tables.names[i], title_id);
-    if (n <= 0 || (size_t)n >= sizeof(q)) {
+    if (missing[i] &&
+        psx_appdb_insert_missing_from_template(&sql, db, tables.names[i],
+                                               title_id, title_name, meta_path,
+                                               content_id, category) != 0) {
+      failed_update = 1;
       continue;
     }
 
-    if (sql.exec(db, q, NULL, NULL, &err) == 0) {
-      int ch = sql.changes(db);
-      if (ch > 0) {
-        touched_tables++;
-        total_rows += ch;
-      }
-    }
+    int n = snprintf(q, sizeof(q),
+                     "UPDATE \"%s\" SET visible=1 WHERE titleId='%s'",
+                     tables.names[i], title_id);
+    rc = (n > 0 && (size_t)n < sizeof(q)) ? sql.exec(db, q, NULL, NULL, &err) : -1;
     if (err != NULL) {
       sql.free_fn(err);
       err = NULL;
     }
+
+    /* A concurrent removal or an empty template can leave no row even
+     * after a successful count or INSERT OR IGNORE. Count each row once. */
+    int matched = rc == 0 ? sql.changes(db) : 0;
+    if (matched <= 0) {
+      /* An empty template in one profile should not block other profiles. */
+      failed_update = 1;
+      continue;
+    }
+    touched_tables++;
+    total_rows += matched;
 
     n = snprintf(q, sizeof(q),
                  "UPDATE \"%s\" SET externalHddAppStatus=0 WHERE "
@@ -437,78 +465,32 @@ int games_psx_repair_appdb_visibility(const char *title_id,
     }
   }
 
-  (void)sql.exec(db,
-                 "UPDATE tbl_appinfo SET val=0 WHERE "
-                 "key='_external_hdd_app_status'",
-                 NULL, NULL, &err);
-  if (err != NULL) {
-    sql.free_fn(err);
-    err = NULL;
+  char query[1024];
+  int n = snprintf(query, sizeof(query),
+                   "UPDATE tbl_appinfo SET val=0 WHERE "
+                   "key='_external_hdd_app_status' AND titleId='%s'", title_id);
+  if (n > 0 && (size_t)n < sizeof(query)) {
+    (void)sql.exec(db, query, NULL, NULL, &err);
+    if (err != NULL) {
+      sql.free_fn(err);
+      err = NULL;
+    }
   }
 
-  {
-    char q[1024];
-    int n = 0;
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','TITLE_ID','%s')",
-                 title_id, title_id);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','TITLE','%s')",
-                 title_id, title_name);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','CONTENT_ID','%s')",
-                 title_id, content_id);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','CATEGORY','%s')",
-                 title_id, category);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','_metadata_path','%s')",
-                 title_id, meta_path);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) VALUES('%s','_org_path','/user/app/%s')",
-                 title_id, title_id);
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      (void)sql.exec(db, q, NULL, NULL, &err);
+  const struct { const char *key; const char *value; } info[] = {
+      {"TITLE_ID", title_id}, {"TITLE", title_name},
+      {"CONTENT_ID", content_id}, {"CATEGORY", category},
+      {"_metadata_path", meta_path}, {"_org_path", app_dir},
+  };
+  for (size_t i = 0; i < sizeof(info) / sizeof(info[0]); ++i) {
+    if (!info[i].value[0]) continue;
+    char escaped[512];
+    psx_sql_escape_text(info[i].value, escaped, sizeof(escaped));
+    n = snprintf(query, sizeof(query),
+                 "INSERT OR IGNORE INTO tbl_appinfo(titleId,key,val) "
+                 "VALUES('%s','%s','%s')", title_id, info[i].key, escaped);
+    if (n > 0 && (size_t)n < sizeof(query)) {
+      (void)sql.exec(db, query, NULL, NULL, &err);
       if (err != NULL) {
         sql.free_fn(err);
         err = NULL;
@@ -527,7 +509,8 @@ int games_psx_repair_appdb_visibility(const char *title_id,
   if (out_rows) {
     *out_rows = total_rows;
   }
-  return 0;
+  if (failed_update) return -3;
+  return incomplete_metadata ? GAMES_REPAIR_INCOMPLETE_METADATA : 0;
 }
 
 #endif /* PLATFORM_PS4 || PLATFORM_PS5 */

@@ -896,7 +896,10 @@ http_response_t *http_games_launch(const http_request_t *request) {
                      fix_tables, fix_rows);
       launch_diag_log("selfheal", title_id, fix_rc, fix_detail);
 
-      if (fix_rc == 0) {
+      /* An insert can fail for one profile while
+       * another profile's existing entry was repaired. Retry launch once
+       * without changing the incomplete status reported by the repair API. */
+      if (fix_rc == 0 || fix_rc == GAMES_REPAIR_INCOMPLETE_METADATA || fix_rows > 0) {
         if (f_sceLncUtilLaunchApp != NULL) {
           param.user_id = have_fg_user ? (uint32_t)userId : 0U;
 #if defined(PLATFORM_PS4)

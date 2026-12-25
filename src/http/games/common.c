@@ -426,7 +426,7 @@ int games_resolve_installed_app_dir(const char *title_id,
 
   const char *bases[] = {
       "/user/app",
-      "/mnt/ext0/user/app",
+      GAMES_EXTERNAL_APP_ROOTS,
       "/system_ex/app",
       "/system/app",
       NULL,

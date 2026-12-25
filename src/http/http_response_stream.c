@@ -51,8 +51,8 @@ static int send_memory_body(int fd, http_response_t *response) {
   return 0;
 }
 
-/* Buffered download used when sendfile() fails: truncating the response would
- * leave the client with a corrupt file. Returns 0 when the range was sent. */
+/* Primary PS5 download path and fallback elsewhere. The caller supplies the
+ * requested range, including the starting offset for partial responses. */
 static int send_file_buffered(int sock_fd, int file_fd, off_t *offset,
                               size_t *remaining) {
   char *buffer = malloc(HTTP_SENDFILE_FALLBACK_SIZE);
@@ -85,6 +85,10 @@ static int send_file_body(int fd, http_response_t *response) {
   off_t offset = response->sendfile_offset;
   size_t remaining = response->sendfile_count;
   int result = 0;
+  /* PS5 HTTP downloads can repeat the start of a range under backpressure.
+   * Use positional reads and pal_send_all there from the first byte: once
+   * unaccounted bytes are on the wire, a buffered retry cannot undo them. */
+#if !defined(PLATFORM_PS5) && !defined(PS5)
   while (remaining > 0U) {
     size_t chunk = remaining > (size_t)HTTP_SENDFILE_CHUNK_SIZE
                        ? (size_t)HTTP_SENDFILE_CHUNK_SIZE
@@ -95,6 +99,7 @@ static int send_file_body(int fd, http_response_t *response) {
     if (sent <= 0) break;
     remaining -= (size_t)sent;
   }
+#endif
   if (remaining > 0U)
     result = send_file_buffered(fd, response->sendfile_fd, &offset, &remaining);
   (void)pal_file_close(response->sendfile_fd);
