@@ -193,8 +193,8 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
     }
     repaired_titles = (r == 0);
     incomplete_titles = (r == GAMES_REPAIR_INCOMPLETE_METADATA);
-    sqlite_available = repaired_titles || incomplete_titles;
-    database_errors = !sqlite_available;
+    database_errors = !repaired_titles && !incomplete_titles;
+    sqlite_available = !database_errors || repaired_rows > 0;
   } else {
     const char *repair_bases[] = {"/user/app", GAMES_EXTERNAL_APP_ROOTS,
                                   "/system_ex/app", NULL};
@@ -225,12 +225,14 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
         int touched_rows = 0;
         int r = games_psx_repair_appdb_visibility_at(
             title_id, repair_bases[bi], &touched_tables, &touched_rows);
+        /* Retain verified updates even when a different profile failed. */
+        repaired_tables += touched_tables;
+        repaired_rows += touched_rows;
+        if (touched_rows > 0) sqlite_available = 1;
         if (r == 0 || r == GAMES_REPAIR_INCOMPLETE_METADATA) {
           sqlite_available = 1;
           if (r == 0) repaired_titles++;
           else incomplete_titles++;
-          repaired_tables += touched_tables;
-          repaired_rows += touched_rows;
         } else if (r != GAMES_REPAIR_NOT_INSTALLED) {
           /* A duplicate installation skipped by the resolver is not an error. */
           database_errors++;
@@ -244,8 +246,8 @@ static http_response_t *api_games_repair_visibility(const http_request_t *reques
   const char *message = "Visibility reindex completed";
   if (database_errors) {
     message = sqlite_available
-        ? "Visibility repair incomplete. The application database was unavailable for some titles."
-        : "Visibility repair failed. Could not initialize the application database.";
+        ? "Visibility repair incomplete. Database errors prevented some updates."
+        : "Visibility repair failed. Could not access or update the application database.";
   } else if (incomplete_titles) {
     message = requested_id[0]
         ? "Cannot restore the missing home screen entry because game metadata is incomplete."

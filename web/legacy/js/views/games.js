@@ -479,6 +479,7 @@ var ZFTPD = ZFTPD || {};
     Z.api.gamesRepairVisibility(titleId).then(function (r) {
       if (r && r.ok === false) {
         if (!silent) Z.toast(r.message || 'Repair incomplete', 'wn');
+        if (r.sqlite_repair && r.sqlite_repair.rows > 0) loadInstalled();
         return;
       }
       var rows = (r && r.sqlite_repair && typeof r.sqlite_repair.rows === 'number')

@@ -363,6 +363,30 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
     sql.free_fn(err);
     err = NULL;
   }
+  /* Verify every profile before writing. A failed count must not be
+   * interpreted as an existing row or leave earlier profiles half repaired. */
+  unsigned char missing[sizeof(tables.names) / sizeof(tables.names[0])];
+  for (size_t i = 0; rc == 0 && i < tables.count; i++) {
+    char q[1024];
+    int n = snprintf(q, sizeof(q),
+                     "SELECT COUNT(*) FROM \"%s\" WHERE titleId='%s'",
+                     tables.names[i], title_id);
+    appdb_int_result_t cnt = {0};
+    if (n <= 0 || (size_t)n >= sizeof(q)) {
+      rc = -1;
+      break;
+    }
+    rc = sql.exec(db, q, psx_appdb_read_int_cb, &cnt, &err);
+    if (err != NULL) {
+      sql.free_fn(err);
+      err = NULL;
+    }
+    if (rc != 0 || !cnt.have_value) {
+      rc = -1;
+      break;
+    }
+    missing[i] = cnt.value == 0;
+  }
   if (rc != 0 || tables.count == 0) {
     (void)sql.close(db);
     if (sql.lib_handle != NULL) {
@@ -373,6 +397,7 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
 
   int total_rows = 0;
   int touched_tables = 0;
+  int failed_update = 0;
 
   char title_name[256] = {0};
   char content_id[128] = {0};
@@ -394,59 +419,38 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
 
   for (size_t i = 0; i < tables.count; i++) {
     char q[1024];
-    int n = snprintf(q, sizeof(q),
-                     "SELECT COUNT(*) FROM \"%s\" WHERE titleId='%s'",
-                     tables.names[i], title_id);
-    int row_missing = 0;
-    if (n > 0 && (size_t)n < sizeof(q)) {
-      appdb_int_result_t cnt;
-      memset(&cnt, 0, sizeof(cnt));
-      if (sql.exec(db, q, psx_appdb_read_int_cb, &cnt, &err) == 0 &&
-          cnt.have_value) {
-        row_missing = cnt.value == 0;
-      }
-      if (err != NULL) {
-        sql.free_fn(err);
-        err = NULL;
-      }
-    }
-
-    if (row_missing && !have_metadata) {
+    if (missing[i] && !have_metadata) {
       /* Other profiles may already have a row that can still be repaired. */
       incomplete_metadata = 1;
       continue;
     }
-    if (row_missing) {
-      if (psx_appdb_insert_missing_from_template(&sql, db, tables.names[i],
-                                                 title_id, title_name,
-                                                 meta_path, content_id,
-                                                 category) == 0) {
-        int ins = sql.changes(db);
-        if (ins > 0) {
-          touched_tables++;
-          total_rows += ins;
-        }
-      }
-    }
-
-    n = snprintf(q, sizeof(q),
-                     "UPDATE \"%s\" SET visible=1 WHERE titleId='%s'",
-                     tables.names[i], title_id);
-    if (n <= 0 || (size_t)n >= sizeof(q)) {
+    if (missing[i] &&
+        psx_appdb_insert_missing_from_template(&sql, db, tables.names[i],
+                                               title_id, title_name, meta_path,
+                                               content_id, category) != 0) {
+      failed_update = 1;
       continue;
     }
 
-    if (sql.exec(db, q, NULL, NULL, &err) == 0) {
-      int ch = sql.changes(db);
-      if (ch > 0) {
-        touched_tables++;
-        total_rows += ch;
-      }
-    }
+    int n = snprintf(q, sizeof(q),
+                     "UPDATE \"%s\" SET visible=1 WHERE titleId='%s'",
+                     tables.names[i], title_id);
+    rc = (n > 0 && (size_t)n < sizeof(q)) ? sql.exec(db, q, NULL, NULL, &err) : -1;
     if (err != NULL) {
       sql.free_fn(err);
       err = NULL;
     }
+
+    /* A concurrent removal or an empty template can leave no row even
+     * after a successful count or INSERT OR IGNORE. Count each row once. */
+    int matched = rc == 0 ? sql.changes(db) : 0;
+    if (matched <= 0) {
+      /* An empty template in one profile should not block other profiles. */
+      failed_update = 1;
+      continue;
+    }
+    touched_tables++;
+    total_rows += matched;
 
     n = snprintf(q, sizeof(q),
                  "UPDATE \"%s\" SET externalHddAppStatus=0 WHERE "
@@ -505,6 +509,7 @@ int games_psx_repair_appdb_visibility_at(const char *title_id,
   if (out_rows) {
     *out_rows = total_rows;
   }
+  if (failed_update) return -3;
   return incomplete_metadata ? GAMES_REPAIR_INCOMPLETE_METADATA : 0;
 }
 
