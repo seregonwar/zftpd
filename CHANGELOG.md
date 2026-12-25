@@ -6,10 +6,13 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
 ### Added
 
 - **Experimental PS3 port** (`make TARGET=ps3`, PSL1GHT toolchain): FTP
-  server and web UI. Tested in RPCS3, not yet on a console.
+  server and web UI. Tested in RPCS3, not yet on a console. Pages and controls
+  that cannot work on PS3 are hidden there.
 
 ### Fixed
 
@@ -21,6 +24,7 @@ All notable changes to zftpd. The format follows
   hung upload also held two transfer buffers, until every new upload failed.
 - A web request that arrived in the same instant as a download could share its
   response, so one side got the other's data and the download was cut short.
+- Turning on the DNS filter no longer reports success when it could not start.
 
 ### Security
 
