@@ -6,6 +6,8 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-26
+
 ### Added
 
 - PS3: a `.pkg` to install zftpd and start it from the XMB. The `.self` alone
