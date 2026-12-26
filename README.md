@@ -311,7 +311,7 @@ Output artifacts are versioned and platform-tagged, placed in `build/<target>/<b
 | Compiler | C11 — `gcc` or `clang` |
 | Build system | `make` |
 | `.bin` generation | `objcopy` (binutils or llvm-objcopy); PS4: `orbis-objcopy`; PS5: `prospero-objcopy` |
-| PS3 | [PSL1GHT](https://github.com/ps3dev/PSL1GHT) toolchain in `PS3DEV` (default `/usr/local/ps3dev`) |
+| PS3 | [ps3dev](https://github.com/ps3dev/ps3dev/releases/tag/nightly-2026-07-26) package (toolchain and PSL1GHT) in `PS3DEV` (default `/usr/local/ps3dev`) |
 | PS4 | `PS4_PAYLOAD_SDK` set in environment; zhttp builds with downloads use the PacBrew PS4 portlibs, installed by `tools/fetch_pacbrew_ps4.sh` |
 | PS5 | `PS5_PAYLOAD_SDK` set in environment; zhttp builds require the PacBrew SDK bundle with libcurl + libnfs. Firmware 14.40/14.42 needs an SDK at commit `dfcd88c5` or later |
 

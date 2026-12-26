@@ -63,6 +63,7 @@ ifeq ($(TARGET),ps3)
         -std=gnu11 -fno-pie -fno-stack-protector \
         -Wno-error=strict-overflow \
         -I./include/platform/ps3 -isystem $(PSL1GHT)/ppu/include \
+        -isystem $(PS3DEV)/ppu \
         -include ps3_compat.h
     PLATFORM_LIBS := -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
     PLATFORM_LDFLAGS := -L$(PSL1GHT)/ppu/lib

@@ -115,8 +115,8 @@ jobs:
         if: matrix.platform == 'ps3'
         run: |
           set -euo pipefail
-          version="nightly-2026-12-18"
-          sha256="3bba4b949e1c01f6bda368faab309045af54799ee971e955f81dc5d0a3faa929"
+          version="nightly-2026-07-26"
+          sha256="dcbed747e094c6a382dae5b0aacc322a1d4390d9f2849a7d750a96ea398ee8ab"
           archive="$RUNNER_TEMP/ps3dev.tar.gz"
           root="$RUNNER_TEMP/ps3"
           curl -fL --retry 3 \
