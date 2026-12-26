@@ -60,7 +60,7 @@ static int lv2_to_errno(s32 rc) {
 /* Microseconds left until an absolute CLOCK_REALTIME deadline.  Never 0, which
  * lv2 reads as "wait forever". */
 static u64 usec_until(const struct timespec *deadline) {
-  struct timespec now;
+  struct timespec now = {0};
   (void)clock_gettime(CLOCK_REALTIME, &now);
   int64_t left = ((int64_t)deadline->tv_sec - (int64_t)now.tv_sec) * 1000000 +
                  ((int64_t)deadline->tv_nsec - (int64_t)now.tv_nsec) / 1000;
