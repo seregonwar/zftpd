@@ -115,17 +115,17 @@ jobs:
         if: matrix.platform == 'ps3'
         run: |
           set -euo pipefail
-          version="nightly-2026-12-22"
-          sha256="62d0560a76eaad8345f4f0a95c0657c22c636aa7d52938e26c368340139e470c"
+          version="nightly-2026-12-18"
+          sha256="3bba4b949e1c01f6bda368faab309045af54799ee971e955f81dc5d0a3faa929"
           archive="$RUNNER_TEMP/ps3dev.tar.gz"
           root="$RUNNER_TEMP/ps3"
           curl -fL --retry 3 \
             -o "$archive" \
-            "https://github.com/ps3dev/ps3toolchain/releases/download/${version}/ps3dev-linux-X64.tar.gz"
+            "https://github.com/ps3dev/ps3dev/releases/download/${version}/ps3dev-linux-X64.tar.gz"
           echo "${sha256}  ${archive}" | sha256sum -c -
           mkdir -p "$root"
           tar -xzf "$archive" -C "$root"
-          sdk="$(dirname "$(find "$root" -maxdepth 3 -name ppu_rules | head -1)")"
+          sdk="$root/ps3dev"
           sudo apt-get install -y libelf-dev libgmp-dev libssl-dev
           "$sdk/ppu/bin/powerpc64-ps3-elf-gcc" --version
           test -x "$sdk/bin/sprxlinker"
