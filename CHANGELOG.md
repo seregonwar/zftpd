@@ -6,6 +6,27 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta] - 2026-12-26
+
+### Added
+
+- PS3: a full screen in place of the plain message. It shows the addresses, a
+  QR code that opens the web file manager on a phone, live transfer speed, FTP
+  clients and free space, over a moving background.
+- PS3: disconnect every FTP client from the controller. Quitting now asks first
+  and warns when a transfer is running.
+- PS3: the screen dims after three minutes without a button press.
+- PS3: FTP can keep running in the background, also during games, as a plugin of
+  the XMB (`zftpd.sprx`, inside the `.pkg`). Start and stop it from the zftpd
+  screen. It needs HEN or Cobra and has not been tested on a console yet.
+- PS3: an icon for the XMB, and QR codes to support the project.
+
+### Changed
+
+- Building for PS3 needs the ps3dev package of December 2026 or later.
+- The README is shorter and starts from installing and connecting. The details
+  moved to `docs/usage.md` and `docs/building.md`.
+
 ## [1.8.1] - 2026-12-26
 
 ### Added
