@@ -48,6 +48,14 @@ jobs:
             os: macos-latest
             zhttpd: "1"
             variant: zhttp
+          - platform: ps3
+            os: ubuntu-latest
+            zhttpd: "0"
+            variant: ftp
+          - platform: ps3
+            os: ubuntu-latest
+            zhttpd: "1"
+            variant: zhttp
           - platform: ps4
             os: ubuntu-latest
             zhttpd: "0"
@@ -102,6 +110,28 @@ jobs:
           if [ -d /usr/local/opt/llvm/bin ]; then
             echo "/usr/local/opt/llvm/bin" >> "$GITHUB_PATH"
           fi
+
+      - name: Install PS3 toolchain
+        if: matrix.platform == 'ps3'
+        run: |
+          set -euo pipefail
+          version="nightly-2026-12-22"
+          sha256="62d0560a76eaad8345f4f0a95c0657c22c636aa7d52938e26c368340139e470c"
+          archive="$RUNNER_TEMP/ps3dev.tar.gz"
+          root="$RUNNER_TEMP/ps3"
+          curl -fL --retry 3 \
+            -o "$archive" \
+            "https://github.com/ps3dev/ps3toolchain/releases/download/${version}/ps3dev-linux-X64.tar.gz"
+          echo "${sha256}  ${archive}" | sha256sum -c -
+          mkdir -p "$root"
+          tar -xzf "$archive" -C "$root"
+          sdk="$(dirname "$(find "$root" -maxdepth 3 -name ppu_rules | head -1)")"
+          sudo apt-get install -y libelf-dev libgmp-dev libssl-dev
+          "$sdk/ppu/bin/powerpc64-ps3-elf-gcc" --version
+          test -x "$sdk/bin/sprxlinker"
+          test -x "$sdk/bin/make_self"
+          echo "PS3DEV=$sdk" >> "$GITHUB_ENV"
+          echo "PSL1GHT=$sdk" >> "$GITHUB_ENV"
 
       - name: Clone and build PS4 Payload SDK
         if: matrix.platform == 'ps4'
@@ -204,7 +234,11 @@ jobs:
 
           mkdir -p dist
 
-          if [ "${{ matrix.platform }}" = "ps4" ] || [ "${{ matrix.platform }}" = "ps5" ]; then
+          if [ "${{ matrix.platform }}" = "ps3" ]; then
+            find "$variant_dir" -maxdepth 1 -name '*.self' -print -exec cp {} dist/ \;
+            ls -la dist/
+
+          elif [ "${{ matrix.platform }}" = "ps4" ] || [ "${{ matrix.platform }}" = "ps5" ]; then
             # PS4/PS5: upload .elf and .bin directly (ready for payload injection)
             find "$variant_dir" -maxdepth 1 \( -name '*.elf' -o -name '*.bin' \) -print -exec cp {} dist/ \;
             ls -la dist/
@@ -298,10 +332,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          find release-artifacts -type f \( -name '*.tar.gz' -o -name '*.elf' -o -name '*.bin' \) -exec cp {} release-assets/ \;
+          find release-artifacts -type f \( -name '*.tar.gz' -o -name '*.elf' -o -name '*.bin' -o -name '*.self' \) -exec cp {} release-assets/ \;
           cd release-assets
-          if ls *.tar.gz *.elf *.bin >/dev/null 2>&1; then
-            sha256sum *.tar.gz *.elf *.bin > SHA256SUMS.txt 2>/dev/null
+          if ls *.tar.gz *.elf *.bin *.self >/dev/null 2>&1; then
+            sha256sum *.tar.gz *.elf *.bin *.self > SHA256SUMS.txt 2>/dev/null
           fi
           ls -lh
 
