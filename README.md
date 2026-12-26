@@ -430,6 +430,8 @@ to `<console ip>:2121` over FTP or open `http://<console ip>:8888/` in a browser
 The root lists the console mount points (`dev_hdd0`, `dev_usb000`, ...). The
 server runs until you press the confirm button.
 
+![Installing the package on PS3: copy it to a USB drive, install it from the XMB, start zftpd, connect from a PC](docs/images/ps3-install.png)
+
 The web UI covers files, uploads, copies and ZIP archives. Not available on PS3:
 installed games, PKG installation, downloads from a URL, exFAT image extraction,
 fan control, and memory, temperature and uptime readings.
