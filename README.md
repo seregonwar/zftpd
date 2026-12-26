@@ -423,11 +423,12 @@ recovery and never acts as an instance lock.
 ### PS3
 
 Experimental: tested in the RPCS3 emulator, not yet on a console.  
-Start the `.self` from a homebrew-enabled console, then connect to
-`<console ip>:2121` over FTP or open `http://<console ip>:8888/` in a browser.
+On a homebrew-enabled console, install the `.pkg` and start zftpd from the XMB,
+or start the `.self` from a file manager. A `.self` renamed to `EBOOT.BIN` does
+not start from the XMB: use the `.pkg`. The screen shows the addresses: connect
+to `<console ip>:2121` over FTP or open `http://<console ip>:8888/` in a browser.
 The root lists the console mount points (`dev_hdd0`, `dev_usb000`, ...). The
-server runs until you quit it from the XMB. It shows no on-screen notification:
-the addresses are printed on the TTY only.
+server runs until you press the confirm button.
 
 The web UI covers files, uploads, copies and ZIP archives. Not available on PS3:
 installed games, PKG installation, downloads from a URL, exFAT image extraction,

@@ -55,6 +55,10 @@ ifeq ($(TARGET),ps3)
     CC := $(PS3_PREFIX)gcc
     OBJCOPY := $(PS3_PREFIX)objcopy
     STRIP := $(PS3_PREFIX)strip
+    # Python scripts in older ps3dev packages, programs in newer ones.
+    PS3_PKG := $(firstword $(wildcard $(PS3DEV)/bin/pkg $(PS3DEV)/bin/pkg.py))
+    PS3_SFO := $(firstword $(wildcard $(PS3DEV)/bin/sfo $(PS3DEV)/bin/sfo.py))
+    PS3_CONTENT_ID := UP0001-ZFTPD0001_00-0000000000000000
     # newlib hides its pthread/timer declarations unless these are defined; the
     # implementations live in src/platform/ps3/ps3_compat.c. The strict-overflow
     # notes of its old GCC are about optimisations, not defects.
@@ -65,7 +69,7 @@ ifeq ($(TARGET),ps3)
         -I./include/platform/ps3 -isystem $(PSL1GHT)/ppu/include \
         -isystem $(PS3DEV)/ppu \
         -include ps3_compat.h
-    PLATFORM_LIBS := -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
+    PLATFORM_LIBS := -lrsx -lgcm_sys -lio -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
     PLATFORM_LDFLAGS := -L$(PSL1GHT)/ppu/lib
 endif
 
@@ -281,7 +285,7 @@ ifeq ($(TARGET),ps5)
     CFLAGS += -DENABLE_PS5_NET_FILTER=$(ENABLE_PS5_NET_FILTER)
 endif
 ifeq ($(TARGET),ps3)
-SOURCES += src/platform/ps3/ps3_compat.c
+SOURCES += src/platform/ps3/ps3_compat.c src/platform/ps3/ps3_screen.c
 endif
 ifeq ($(TARGET),ps5)
 SOURCES += src/platform/ps5/ps5_fw_offsets.c
@@ -1072,6 +1076,13 @@ ifeq ($(TARGET),ps3)
 	@$(STRIP) $< -o $@.elf
 	@$(PS3DEV)/bin/sprxlinker $@.elf
 	@$(PS3DEV)/bin/make_self $@.elf $@
+	@# The XMB only starts NPDRM programs installed from a package.
+	@rm -rf $(BUILD_DIR)/pkg && mkdir -p $(BUILD_DIR)/pkg/USRDIR
+	@$(PS3DEV)/bin/make_self_npdrm $@.elf $(BUILD_DIR)/pkg/USRDIR/EBOOT.BIN $(PS3_CONTENT_ID) >/dev/null
+	@cp $(PS3DEV)/bin/ICON0.PNG $(BUILD_DIR)/pkg/
+	@$(PS3_SFO) --title "zftpd $(VERSION)" --appid ZFTPD0001 -f $(PS3DEV)/bin/sfo.xml $(BUILD_DIR)/pkg/PARAM.SFO
+	@$(PS3_PKG) --contentid $(PS3_CONTENT_ID) $(BUILD_DIR)/pkg/ $(@:.self=.pkg) >/dev/null
+	@$(PS3DEV)/bin/package_finalize $(@:.self=.pkg)
 	@rm -f $@.elf
 else ifeq ($(filter $(TARGET),ps4 ps5),)
 	@$(OBJCOPY) -O binary $< $@

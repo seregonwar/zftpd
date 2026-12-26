@@ -998,7 +998,13 @@ int main(void) {
 
 #elif defined(PLATFORM_PS3)
 
+#include "ps3_screen.h"
+#include <sys/process.h>
 #include <sysutil/sysutil.h>
+
+/* Priority and stack of the main thread: without this block the console picks
+ * its own, smaller stack. */
+SYS_PROCESS_PARAM(1001, 0x100000)
 
 /* The XMB asks a title to quit through this callback; ignoring it would make
  * the console wait and then kill the process. */
@@ -1008,14 +1014,30 @@ static void ps3_sysutil_callback(u64 status, u64 param, void *user) {
   if (status == SYSUTIL_EXIT_GAME) g_shutdown_requested = 1;
 }
 
+static void ps3_wait_for_exit(void) {
+  while (!g_shutdown_requested) {
+    (void)sysUtilCheckCallback();
+    if (ps3_screen_update() != 0) g_shutdown_requested = 1;
+    usleep(10000);
+  }
+}
+
+static int ps3_fail(const char *message) {
+  printf("[zftpd - ps3] %s\n", message);
+  ps3_screen_show(message);
+  ps3_wait_for_exit();
+  ps3_screen_close();
+  return EXIT_FAILURE;
+}
+
 int main(void) {
   printf("[zftpd - ps3] Version " RELEASE_VERSION "\n");
   install_signal_handlers();
   (void)sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, ps3_sysutil_callback, NULL);
+  if (ps3_screen_open() != 0) printf("[zftpd - ps3] No display\n");
 
   if (pal_network_init() != FTP_OK) {
-    printf("[zftpd - ps3] Network initialization failed\n");
-    return EXIT_FAILURE;
+    return ps3_fail("zftpd: the network could not be started.");
   }
 
   /* "/" lists the console mount points: dev_hdd0, dev_usb000, dev_bdvd... */
@@ -1023,15 +1045,18 @@ int main(void) {
       ftp_server_init(&g_server_ctx, "0.0.0.0", FTP_DEFAULT_PORT, "/");
   if (err == FTP_OK) err = ftp_server_start(&g_server_ctx);
   if (err != FTP_OK) {
-    printf("[zftpd - ps3] FTP server failed to start: %d\n", (int)err);
     ftp_server_cleanup(&g_server_ctx);
     pal_network_fini();
-    return EXIT_FAILURE;
+    char error[80];
+    (void)snprintf(error, sizeof(error),
+                   "zftpd: the FTP server failed to start (error %d).", (int)err);
+    return ps3_fail(error);
   }
 
   char ip_address[INET_ADDRSTRLEN] = "0.0.0.0";
   (void)pal_network_get_primary_ip(ip_address, sizeof(ip_address));
   char message[64];
+  char web[64] = "";
   (void)snprintf(message, sizeof(message), "FTP: %s:%u", ip_address,
                  (unsigned)FTP_DEFAULT_PORT);
   pal_notification_send(message);
@@ -1050,18 +1075,21 @@ int main(void) {
   if ((g_http_server != NULL) &&
       (start_http_thread(&http_thread, g_event_loop) == 0)) {
     http_running = 1;
-    (void)snprintf(message, sizeof(message), "HTTP: %s:%u", ip_address,
+    (void)snprintf(web, sizeof(web), "Web: http://%s:%u", ip_address,
                    (unsigned)HTTP_DEFAULT_PORT);
   } else {
-    (void)snprintf(message, sizeof(message), "ZHTTP failed to start");
+    (void)snprintf(web, sizeof(web), "The web UI failed to start");
   }
-  pal_notification_send(message);
+  pal_notification_send(web);
 #endif
 
-  while (!g_shutdown_requested) {
-    (void)sysUtilCheckCallback();
-    usleep(100000);
-  }
+  char screen[256];
+  (void)snprintf(screen, sizeof(screen),
+                 "zftpd " RELEASE_VERSION " is running\n\nFTP: %s:%u\n%s\n\n"
+                 "Confirm to stop the server and quit.",
+                 ip_address, (unsigned)FTP_DEFAULT_PORT, web);
+  ps3_screen_show(screen);
+  ps3_wait_for_exit();
 
   printf("[zftpd - ps3] Shutting down...\n");
 #if ENABLE_ZHTTPD
@@ -1074,6 +1102,7 @@ int main(void) {
   ftp_server_stop(&g_server_ctx);
   ftp_server_cleanup(&g_server_ctx);
   pal_network_fini();
+  ps3_screen_close();
   (void)sysUtilUnregisterCallback(SYSUTIL_EVENT_SLOT0);
   return EXIT_SUCCESS;
 }

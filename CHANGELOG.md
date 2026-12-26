@@ -6,6 +6,17 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- PS3: a `.pkg` to install zftpd and start it from the XMB. The `.self` alone
+  cannot start from there and fails with error 80029530.
+
+### Fixed
+
+- PS3: zftpd shows its addresses on screen and quits with the confirm button.
+  Before, the screen stayed black while it was running.
+- PS3: zftpd asks for its own main stack instead of the console default.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

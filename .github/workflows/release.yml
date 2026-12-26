@@ -235,7 +235,7 @@ jobs:
           mkdir -p dist
 
           if [ "${{ matrix.platform }}" = "ps3" ]; then
-            find "$variant_dir" -maxdepth 1 -name '*.self' -print -exec cp {} dist/ \;
+            find "$variant_dir" -maxdepth 1 \( -name '*.self' -o -name '*.pkg' \) -print -exec cp {} dist/ \;
             ls -la dist/
 
           elif [ "${{ matrix.platform }}" = "ps4" ] || [ "${{ matrix.platform }}" = "ps5" ]; then
@@ -332,10 +332,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          find release-artifacts -type f \( -name '*.tar.gz' -o -name '*.elf' -o -name '*.bin' -o -name '*.self' \) -exec cp {} release-assets/ \;
+          find release-artifacts -type f \( -name '*.tar.gz' -o -name '*.elf' -o -name '*.bin' -o -name '*.self' -o -name '*.pkg' \) -exec cp {} release-assets/ \;
           cd release-assets
-          if ls *.tar.gz *.elf *.bin *.self >/dev/null 2>&1; then
-            sha256sum *.tar.gz *.elf *.bin *.self > SHA256SUMS.txt 2>/dev/null
+          if ls *.tar.gz *.elf *.bin *.self *.pkg >/dev/null 2>&1; then
+            sha256sum *.tar.gz *.elf *.bin *.self *.pkg > SHA256SUMS.txt 2>/dev/null
           fi
           ls -lh
 
