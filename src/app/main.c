@@ -998,7 +998,9 @@ int main(void) {
 
 #elif defined(PLATFORM_PS3)
 
+#include "ps3_background.h"
 #include "ps3_screen.h"
+#include "ps3_ui.h"
 #include <sys/process.h>
 #include <sysutil/sysutil.h>
 
@@ -1014,18 +1016,20 @@ static void ps3_sysutil_callback(u64 status, u64 param, void *user) {
   if (status == SYSUTIL_EXIT_GAME) g_shutdown_requested = 1;
 }
 
-static void ps3_wait_for_exit(void) {
+static ps3_ui_choice_t ps3_run_screen(ftp_server_context_t *server,
+                                      int web_running, const char *error) {
   while (!g_shutdown_requested) {
     (void)sysUtilCheckCallback();
-    if (ps3_screen_update() != 0) g_shutdown_requested = 1;
+    ps3_ui_choice_t choice = ps3_ui_update(server, web_running, error);
+    if (choice != PS3_UI_STAY) return choice;
     usleep(10000);
   }
+  return PS3_UI_QUIT;
 }
 
 static int ps3_fail(const char *message) {
   printf("[zftpd - ps3] %s\n", message);
-  ps3_screen_show(message);
-  ps3_wait_for_exit();
+  (void)ps3_run_screen(NULL, 0, message);
   ps3_screen_close();
   return EXIT_FAILURE;
 }
@@ -1037,7 +1041,19 @@ int main(void) {
   if (ps3_screen_open() != 0) printf("[zftpd - ps3] No display\n");
 
   if (pal_network_init() != FTP_OK) {
-    return ps3_fail("zftpd: the network could not be started.");
+    return ps3_fail("The network could not be started");
+  }
+
+  /* The server may already run in the XMB, on the port we want. */
+  while (ps3_background_slot() != 0) {
+    if (ps3_run_screen(NULL, 0, NULL) != PS3_UI_STOP_BACKGROUND) {
+      pal_network_fini();
+      ps3_screen_close();
+      return EXIT_SUCCESS;
+    }
+    if (ps3_background_stop() != 0) {
+      return ps3_fail("The background server did not stop");
+    }
   }
 
   /* "/" lists the console mount points: dev_hdd0, dev_usb000, dev_bdvd... */
@@ -1049,47 +1065,34 @@ int main(void) {
     pal_network_fini();
     char error[80];
     (void)snprintf(error, sizeof(error),
-                   "zftpd: the FTP server failed to start (error %d).", (int)err);
+                   "The FTP server did not start (error %d)", (int)err);
     return ps3_fail(error);
   }
 
-  char ip_address[INET_ADDRSTRLEN] = "0.0.0.0";
-  (void)pal_network_get_primary_ip(ip_address, sizeof(ip_address));
-  char message[64];
-  char web[64] = "";
-  (void)snprintf(message, sizeof(message), "FTP: %s:%u", ip_address,
-                 (unsigned)FTP_DEFAULT_PORT);
-  pal_notification_send(message);
-
+  int http_running = 0;
 #if ENABLE_ZHTTPD
   pthread_t http_thread;
-  int http_running = 0;
   if (http_csrf_init() != 0) {
     ftp_log_line(FTP_LOG_WARN, "CSRF init failed: web upload disabled");
   }
   http_api_set_server_ctx(&g_server_ctx);
   g_event_loop = event_loop_create();
-  (void)snprintf(message, sizeof(message), "0.0.0.0:%u",
+  char bind_address[24];
+  (void)snprintf(bind_address, sizeof(bind_address), "0.0.0.0:%u",
                  (unsigned)HTTP_DEFAULT_PORT);
-  g_http_server = http_server_create(g_event_loop, message, "/");
+  g_http_server = http_server_create(g_event_loop, bind_address, "/");
   if ((g_http_server != NULL) &&
       (start_http_thread(&http_thread, g_event_loop) == 0)) {
     http_running = 1;
-    (void)snprintf(web, sizeof(web), "Web: http://%s:%u", ip_address,
-                   (unsigned)HTTP_DEFAULT_PORT);
-  } else {
-    (void)snprintf(web, sizeof(web), "The web UI failed to start");
   }
-  pal_notification_send(web);
 #endif
 
-  char screen[256];
-  (void)snprintf(screen, sizeof(screen),
-                 "zftpd " RELEASE_VERSION " is running\n\nFTP: %s:%u\n%s\n\n"
-                 "Confirm to stop the server and quit.",
-                 ip_address, (unsigned)FTP_DEFAULT_PORT, web);
-  ps3_screen_show(screen);
-  ps3_wait_for_exit();
+  const char *problem = NULL;
+  while ((ps3_run_screen(&g_server_ctx, http_running, problem) ==
+          PS3_UI_TO_BACKGROUND) &&
+         (ps3_background_start() != 0)) {
+    problem = "The XMB did not accept the plugin";
+  }
 
   printf("[zftpd - ps3] Shutting down...\n");
 #if ENABLE_ZHTTPD

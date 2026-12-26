@@ -90,7 +90,7 @@ static void pal_socket_telemetry(socket_t fd) {
  * NETWORK INITIALIZATION
  *===========================================================================*/
 
-#if defined(PLATFORM_PS3)
+#if defined(PLATFORM_PS3) && !defined(PS3_PLUGIN)
 static atomic_int g_ps3_network_up = ATOMIC_VAR_INIT(0);
 #endif
 
@@ -98,7 +98,9 @@ static atomic_int g_ps3_network_up = ATOMIC_VAR_INIT(0);
  * @brief Initialize network subsystem
  */
 ftp_error_t pal_network_init(void) {
-#if defined(PLATFORM_PS3)
+#if defined(PS3_PLUGIN)
+  return FTP_OK; /* the XMB owns the network */
+#elif defined(PLATFORM_PS3)
   /* Does nothing when the network is already up. */
   if (netInitialize() != 0) {
     return FTP_ERR_SOCKET_CREATE;
@@ -117,7 +119,7 @@ ftp_error_t pal_network_init(void) {
  * @brief Cleanup network subsystem
  */
 void pal_network_fini(void) {
-#if defined(PLATFORM_PS3)
+#if defined(PLATFORM_PS3) && !defined(PS3_PLUGIN)
   /* A second call would jump into the unloaded library. */
   if (atomic_exchange(&g_ps3_network_up, 0) != 0) netDeinitialize();
 #else

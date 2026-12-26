@@ -204,6 +204,7 @@ ftp_error_t cmd_RNTO(ftp_session_t *session, const char *args) {
      *   ...
      */
     const char *detail;
+    char buf[64];
     switch (err) {
     case FTP_ERR_NOT_FOUND:
       detail = "Source not found.";
@@ -227,7 +228,6 @@ ftp_error_t cmd_RNTO(ftp_session_t *session, const char *args) {
       detail = "Read error during copy.";
       break;
     default: {
-      static _Thread_local char buf[64];
       snprintf(buf, sizeof(buf), "Rename failed (err=%d).", (int)err);
       detail = buf;
       break;

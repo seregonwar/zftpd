@@ -4,7 +4,9 @@
 #include "pal_fileio.h"
 #include <stdint.h>
 
+#ifndef PAL_MOVE_MAX_DEPTH
 #define PAL_MOVE_MAX_DEPTH 64U
+#endif
 #define PAL_LOG_PATH_CHARS 120
 #define PAL_LOG_PATH_PAIR_CHARS 72
 

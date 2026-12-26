@@ -14,22 +14,32 @@
  */
 
 #include "ps3_compat.h"
+#include "ps3_background.h"
 
 #include <ppu-lv2.h> /* first: <sys/cond.h> uses its macros */
 
 #include <lv2/sysfs.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/reent.h>
 #include <sys/cond.h>
 #include <sys/mutex.h>
+#include <sys/socket.h>
 #include <sys/statvfs.h>
 #include <sys/systime.h>
 #include <sys/thread.h>
 
 #define ID_NONE 0xFFFFFFFFU /* PTHREAD_MUTEX_INITIALIZER */
 #define THREAD_PRIORITY 1500
+#ifdef PS3_PLUGIN
+/* A copy needs 2.4 KB per folder level: PAL_MOVE_MAX_DEPTH (see the Makefile)
+ * keeps it inside. */
+#define THREAD_STACK_DEFAULT (64U * 1024U)
+#else
 #define THREAD_STACK_DEFAULT (512U * 1024U)
+#endif
 
 #define LV2_EAGAIN ((s32)0x80010001)
 #define LV2_ENOMEM ((s32)0x80010004)
@@ -198,10 +208,70 @@ typedef struct {
   void *arg;
 } thread_start_t;
 
+#ifdef PS3_PLUGIN
+/* A module has no thread-local storage, so newlib would share one errno among
+ * all threads.  Keep its state on each thread's stack and find it by r13, the
+ * thread's own pointer.  The linker sends __getreent() here (--wrap). */
+#define THREADS_MAX 16
+static struct {
+  uintptr_t owner;
+  struct _reent *state;
+} g_threads[THREADS_MAX];
+static int g_thread_count;
+
+struct _reent *__real___getreent(void);
+struct _reent *__wrap___getreent(void);
+
+static uintptr_t thread_pointer(void) {
+  uintptr_t r13;
+  __asm__("mr %0, 13" : "=r"(r13));
+  return r13;
+}
+
+struct _reent *__wrap___getreent(void) {
+  uintptr_t self = thread_pointer();
+  for (int i = 0; i < THREADS_MAX; i++) {
+    if (__atomic_load_n(&g_threads[i].owner, __ATOMIC_ACQUIRE) == self) {
+      return g_threads[i].state;
+    }
+  }
+  return __real___getreent();
+}
+
+static void thread_state_set(struct _reent *state) {
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+  uintptr_t self = thread_pointer();
+  uintptr_t from = (state != NULL) ? 0U : self;
+  (void)pthread_mutex_lock(&lock);
+  for (int i = 0; i < THREADS_MAX; i++) {
+    if (g_threads[i].owner != from) continue;
+    g_threads[i].state = state;
+    __atomic_store_n(&g_threads[i].owner, (state != NULL) ? self : 0U,
+                     __ATOMIC_RELEASE);
+    break;
+  }
+  (void)pthread_mutex_unlock(&lock);
+}
+
+int ps3_thread_count(void) {
+  return __atomic_load_n(&g_thread_count, __ATOMIC_ACQUIRE);
+}
+#endif
+
 static void thread_entry(void *opaque) {
+#ifdef PS3_PLUGIN
+  struct _reent state;
+  _REENT_INIT_PTR(&state);
+  thread_state_set(&state);
+#endif
   thread_start_t start = *(thread_start_t *)opaque;
   free(opaque);
-  sysThreadExit((u64)(uintptr_t)start.routine(start.arg));
+  void *result = start.routine(start.arg);
+#ifdef PS3_PLUGIN
+  thread_state_set(NULL);
+  (void)__atomic_sub_fetch(&g_thread_count, 1, __ATOMIC_ACQ_REL);
+#endif
+  sysThreadExit((u64)(uintptr_t)result);
 }
 
 int pthread_attr_init(pthread_attr_t *attr) {
@@ -243,9 +313,15 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 
   sys_ppu_thread_t id = 0;
   char name[] = "zftpd";
+#ifdef PS3_PLUGIN
+  (void)__atomic_add_fetch(&g_thread_count, 1, __ATOMIC_ACQ_REL);
+#endif
   s32 rc = sysThreadCreate(&id, thread_entry, start, THREAD_PRIORITY, stack,
                            flags, name);
   if (rc != 0) {
+#ifdef PS3_PLUGIN
+    (void)__atomic_sub_fetch(&g_thread_count, 1, __ATOMIC_ACQ_REL);
+#endif
     free(start);
     return lv2_to_errno(rc);
   }
@@ -498,4 +574,41 @@ int statvfs(const char *path, struct statvfs *out) {
   out->f_blocks = total / block;
   if (((s32)p1 != 0) || (out->f_blocks < free_blocks)) out->f_blocks = free_blocks;
   return 0;
+}
+
+/*===========================================================================*
+ * TRAFFIC COUNTERS
+ *
+ * The linker sends our own calls through these wrappers (--wrap, see the
+ * Makefile): one place sees both the FTP and the web traffic.
+ *===========================================================================*/
+
+atomic_uint_fast64_t ps3_net_sent = ATOMIC_VAR_INIT(0);
+atomic_uint_fast64_t ps3_net_received = ATOMIC_VAR_INIT(0);
+
+ssize_t __real_send(int fd, const void *data, size_t size, int flags);
+ssize_t __real_recv(int fd, void *data, size_t size, int flags);
+ssize_t __real_read(int fd, void *data, size_t size);
+ssize_t __wrap_send(int fd, const void *data, size_t size, int flags);
+ssize_t __wrap_recv(int fd, void *data, size_t size, int flags);
+ssize_t __wrap_read(int fd, void *data, size_t size);
+
+ssize_t __wrap_send(int fd, const void *data, size_t size, int flags) {
+  ssize_t done = __real_send(fd, data, size, flags);
+  if (done > 0) atomic_fetch_add(&ps3_net_sent, (uint64_t)done);
+  return done;
+}
+
+ssize_t __wrap_recv(int fd, void *data, size_t size, int flags) {
+  ssize_t done = __real_recv(fd, data, size, flags);
+  if (done > 0) atomic_fetch_add(&ps3_net_received, (uint64_t)done);
+  return done;
+}
+
+ssize_t __wrap_read(int fd, void *data, size_t size) {
+  ssize_t done = __real_read(fd, data, size);
+  if ((done > 0) && ((fd & SOCKET_FD_MASK) != 0)) {
+    atomic_fetch_add(&ps3_net_received, (uint64_t)done);
+  }
+  return done;
 }

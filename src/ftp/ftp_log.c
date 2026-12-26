@@ -21,7 +21,9 @@ void ftp_log_line(ftp_log_level_t level, const char *line)
         return;
     }
 
-#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
+#if defined(PS3_PLUGIN)
+    (void)level_str(level); /* nobody reads the XMB's console, and stdio costs memory */
+#elif defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
     printf("[FTP][%s] %s\n", level_str(level), line);
 #else
     fprintf(stderr, "[FTP][%s] %s\n", level_str(level), line);

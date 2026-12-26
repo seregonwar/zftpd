@@ -38,7 +38,8 @@ extern int _fstatfs(int, struct statfs *);
 
 #define FALLBACK_BUFFER_SIZE FTP_BUFFER_SIZE
 
-#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5) || !HAS_SENDFILE
+#if (defined(PLATFORM_PS4) || defined(PLATFORM_PS5) || !HAS_SENDFILE) && \
+    !defined(PS3_PLUGIN)
 static ssize_t send_file_buffered(int sock_fd, int file_fd, off_t *offset,
                                   size_t count) {
   static _Thread_local char buffer[FALLBACK_BUFFER_SIZE];
@@ -133,7 +134,12 @@ ssize_t pal_sendfile(int sock_fd, int file_fd, off_t *offset, size_t count) {
     return send_file_buffered(sock_fd, file_fd, offset, count);
 #endif
 
-#if defined(__linux__)
+#if defined(PS3_PLUGIN)
+  /* A module has no thread-local buffer: callers fall back to their own. */
+  errno = ENOSYS;
+  return -1;
+
+#elif defined(__linux__)
   return sendfile_nosigpipe(sock_fd, file_fd, offset, count);
 
 #elif defined(__APPLE__) && defined(__MACH__)

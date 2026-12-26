@@ -110,6 +110,11 @@ ftp_error_t ftp_server_start(ftp_server_context_t *ctx);
 void ftp_server_stop(ftp_server_context_t *ctx);
 
 /**
+ * @brief Close every client's connections; the server keeps running
+ */
+void ftp_server_disconnect_clients(ftp_server_context_t *server);
+
+/**
  * @brief Cleanup server resources
  * 
  * @param ctx Server context

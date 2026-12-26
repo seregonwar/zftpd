@@ -272,6 +272,20 @@ void ftp_server_stop(ftp_server_context_t *ctx)
 #undef SERVER_STOP_POLL_MS
 }
 
+void ftp_server_disconnect_clients(ftp_server_context_t *server) {
+  if (server == NULL) return;
+  (void)pthread_mutex_lock(&server->session_lock);
+  for (size_t i = 0; i < FTP_MAX_SESSIONS; i++) {
+    ftp_session_t *session = &server->sessions[i];
+    int state = atomic_load(&session->state);
+    if ((state == FTP_STATE_INIT) || (state == FTP_STATE_TERMINATING)) continue;
+    /* The session thread sees the end of the connection and cleans up. */
+    if (session->data_fd >= 0) (void)shutdown(session->data_fd, SHUT_RDWR);
+    if (session->ctrl_fd >= 0) (void)shutdown(session->ctrl_fd, SHUT_RDWR);
+  }
+  (void)pthread_mutex_unlock(&server->session_lock);
+}
+
 /**
  * @brief Cleanup server resources
  *

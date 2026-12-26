@@ -1,0 +1,25 @@
+/* The background, with the picture drawn by ps3_screen.c over it.
+ * wave: angle of the four sines at this column.
+ * light: brightness of the whole screen, strength of the waves. */
+void main(float2 uv : TEXCOORD0, float4 wave : TEXCOORD1, float2 light : TEXCOORD2,
+          uniform sampler2D picture : TEXUNIT0,
+          out float4 color : COLOR0)
+{
+    float3 top = float3(0.030, 0.360, 0.455);
+    float3 middle = float3(0.030, 0.235, 0.480);
+    float3 bottom = float3(0.020, 0.075, 0.205);
+    float3 back = lerp(lerp(top, middle, saturate(uv.y * 2.0)), bottom,
+                       saturate(uv.y * 2.0 - 1.0));
+
+    float4 s = sin(wave);
+    float2 depth = uv.yy - float2(0.62 + 0.070 * s.x + 0.030 * s.y,
+                                  0.70 + 0.055 * s.z + 0.040 * s.w);
+    float2 crest = saturate(1.0 - abs(depth) * 90.0);
+    float2 body = saturate(1.0 - depth * 4.5) * saturate(depth * 260.0 + 1.0);
+    float glow = dot(crest * crest, float2(0.20, 0.13)) + dot(body, float2(0.085, 0.065));
+    back += float3(0.45, 0.90, 1.0) * glow * light.y;
+
+    float4 over = tex2D(picture, uv);
+    color.rgb = (over.rgb + back * (1.0 - over.a)) * light.x;
+    color.a = 1.0;
+}

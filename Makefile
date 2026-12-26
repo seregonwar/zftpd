@@ -69,8 +69,8 @@ ifeq ($(TARGET),ps3)
         -I./include/platform/ps3 -isystem $(PSL1GHT)/ppu/include \
         -isystem $(PS3DEV)/ppu \
         -include ps3_compat.h
-    PLATFORM_LIBS := -lrsx -lgcm_sys -lio -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
-    PLATFORM_LDFLAGS := -L$(PSL1GHT)/ppu/lib
+    PLATFORM_LIBS := -lrsx -lgcm_sys -lio -lm -lsysutil -lnet -lsysmodule -lsysfs -lrt -llv2
+    PLATFORM_LDFLAGS := -L$(PSL1GHT)/ppu/lib -Wl,--wrap=send,--wrap=recv,--wrap=read
 endif
 
 ifeq ($(TARGET),ps4)
@@ -285,7 +285,8 @@ ifeq ($(TARGET),ps5)
     CFLAGS += -DENABLE_PS5_NET_FILTER=$(ENABLE_PS5_NET_FILTER)
 endif
 ifeq ($(TARGET),ps3)
-SOURCES += src/platform/ps3/ps3_compat.c src/platform/ps3/ps3_screen.c
+SOURCES += src/platform/ps3/ps3_compat.c src/platform/ps3/ps3_screen.c src/platform/ps3/ps3_ui.c src/platform/ps3/ps3_qr.c \
+    src/platform/ps3/ps3_background.c
 endif
 ifeq ($(TARGET),ps5)
 SOURCES += src/platform/ps5/ps5_fw_offsets.c
@@ -940,6 +941,53 @@ $(OBJ_DIR)/%.o: src/%.c | $(OBJ_DIR) $(DEP_DIR)
 	@mkdir -p $(dir $@) $(dir $(DEP_DIR)/$*.d)
 	@$(CC) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -MT $@ -c $< -o $@
 
+ifeq ($(TARGET),ps3)
+# Shaders of the screen, embedded by ps3_screen.c.
+PS3_SHADERS := $(BUILD_DIR)/generated/screen.vpo $(BUILD_DIR)/generated/screen.fpo
+$(OBJ_DIR)/platform/ps3/ps3_screen.o: CFLAGS += -Wa,-I$(BUILD_DIR)/generated
+$(OBJ_DIR)/platform/ps3/ps3_screen.o: $(PS3_SHADERS)
+$(BUILD_DIR)/generated/%.vpo: assets/ps3/%.vcg
+	@mkdir -p $(dir $@)
+	@$(PS3DEV)/bin/rsx-cgc -quiet -profile rsx_vp -bin -o $@ $<
+$(BUILD_DIR)/generated/%.fpo: assets/ps3/%.fcg
+	@mkdir -p $(dir $@)
+	@$(PS3DEV)/bin/rsx-cgc -quiet -profile rsx_fp -bin -o $@ $<
+
+# zftpd.sprx: the FTP server as a plugin of the XMB (see ps3_plugin.c). Same
+# sources, smaller buffers: the XMB has little memory to spare.
+PS3_PLUGIN := $(BUILD_DIR)/plugin/zftpd.sprx
+PS3_PLUGIN_SOURCES := $(wildcard src/ftp/*.c src/ftp/commands/*.c) \
+    src/platform/pal_network.c src/platform/pal_filesystem.c \
+    src/platform/pal_filesystem_psx.c src/platform/pal_notification.c \
+    src/platform/pal_resilient_server.c src/platform/fileio/basic.c \
+    src/platform/fileio/copy.c src/platform/fileio/directory.c \
+    src/platform/fileio/sendfile.c src/platform/fileio/tree.c \
+    src/platform/ps3/ps3_compat.c \
+    src/platform/ps3/ps3_plugin.c src/platform/ps3/ps3_plugin_net.c
+PS3_PLUGIN_OBJECTS := $(PS3_PLUGIN_SOURCES:src/%.c=$(BUILD_DIR)/plugin/%.o)
+PS3_PLUGIN_DEFS := -DPS3_PLUGIN -DENABLE_ZHTTPD=0 -DFTP_MAX_SESSIONS=6U \
+    -DFTP_STREAM_BUFFER_SIZE=32768U -DFTP_RETR_BUFFER_SIZE=32768U \
+    -DFTP_BUFFER_SIZE=32768U -DFTP_THREAD_STACK_SIZE=49152U \
+    -DPAL_FILE_COPY_BUFFER_SIZE=65536U -DPAL_MOVE_MAX_DEPTH=16U
+PS3_PRX_LIB := $(PS3DEV)/ppu/ppu/lib
+$(BUILD_DIR)/plugin/%.o: src/%.c
+	@echo "  [CC]  $< (plugin)"
+	@mkdir -p $(dir $@)
+	@$(CC) $(filter-out -DENABLE_ZHTTPD=%,$(CFLAGS)) $(PS3_PLUGIN_DEFS) -MMD -MP -c $< -o $@
+$(PS3_PLUGIN): $(PS3_PLUGIN_OBJECTS)
+	@echo "  [SPRX] $@"
+	@$(CC) $^ $(PS3_PRX_LIB)/lv2-prx-crt.o $(PS3_PRX_LIB)/lv2-prx-libc.o \
+	    -nostartfiles -Wl,-q -Wl,--no-toc-optimize -Wl,--gc-sections \
+	    -T $(PS3_PRX_LIB)/lv2-prx.ld $(PLATFORM_LDFLAGS) -Wl,--wrap=__getreent \
+	    -mcpu=cell -mhard-float -Wl,--strip-debug \
+	    -lnet -lsysfs -lrt -lc -llv2 -lvsh -lc -lgcc -o $(@:.sprx=.elf)
+	@$(PS3DEV)/bin/prxgen build $(@:.sprx=.elf) -o $(@:.sprx=.prx) -q
+	@$(PS3DEV)/bin/prxgen check $(@:.sprx=.prx) > $(@:.sprx=.check) || { cat $(@:.sprx=.check); exit 1; }
+	@$(PS3DEV)/bin/make_sprx $(@:.sprx=.prx) $@ --pad
+-include $(PS3_PLUGIN_OBJECTS:.o=.d)
+$(OUTPUT_BIN): $(PS3_PLUGIN)
+endif
+
 # Compile generated C sources without writing into the source tree.
 $(OBJ_DIR)/generated/%.o: $(BUILD_DIR)/generated/%.c | $(OBJ_DIR) $(DEP_DIR)
 	@echo "  [CC]  $<"
@@ -1079,7 +1127,8 @@ ifeq ($(TARGET),ps3)
 	@# The XMB only starts NPDRM programs installed from a package.
 	@rm -rf $(BUILD_DIR)/pkg && mkdir -p $(BUILD_DIR)/pkg/USRDIR
 	@$(PS3DEV)/bin/make_self_npdrm $@.elf $(BUILD_DIR)/pkg/USRDIR/EBOOT.BIN $(PS3_CONTENT_ID) >/dev/null
-	@cp $(PS3DEV)/bin/ICON0.PNG $(BUILD_DIR)/pkg/
+	@cp assets/ps3/ICON0.PNG $(BUILD_DIR)/pkg/
+	@cp $(PS3_PLUGIN) $(BUILD_DIR)/pkg/USRDIR/
 	@$(PS3_SFO) --title "zftpd $(VERSION)" --appid ZFTPD0001 -f $(PS3DEV)/bin/sfo.xml $(BUILD_DIR)/pkg/PARAM.SFO
 	@$(PS3_PKG) --contentid $(PS3_CONTENT_ID) $(BUILD_DIR)/pkg/ $(@:.self=.pkg) >/dev/null
 	@$(PS3DEV)/bin/package_finalize $(@:.self=.pkg)

@@ -91,3 +91,13 @@ nfs://192.168.1.20/export/games/game.pkg
 
 The NAS must expose an NFS share reachable from the console.  No kernel NFS
 mount, FUSE layer or firmware-specific mount patch is required.
+
+## PS3 screen
+
+What is in `assets/ps3`:
+
+- `tools/make_ps3_assets.py` makes the font, logo, QR codes and XMB icon, which
+  are committed. It needs Pillow and qrcode. The font comes from Open Sans Semibold (Apache
+  License 2.0).
+- `screen.vcg` and `screen.fcg` are the shaders of the moving background. The build
+  compiles them with `rsx-cgc` from the ps3dev package.

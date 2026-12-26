@@ -243,6 +243,13 @@ int pal_resilient_accept(int *listen_fd,
       }
     }
 
+#if defined(PLATFORM_PS3)
+    /* Closing the socket is not known to wake a blocked accept() here, and the
+     * XMB plugin must see this thread end before it is unloaded. */
+    struct pollfd waiting = {.fd = fd, .events = POLLIN};
+    if (poll(&waiting, 1U, 500) == 0) continue;
+    if ((running_flag != NULL) && (atomic_load(running_flag) == 0)) break;
+#endif
     int client_fd = PAL_ACCEPT(fd, client_addr, addr_len);
     if (client_fd >= 0) {
       recreate_attempt = 0U;
