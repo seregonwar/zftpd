@@ -6,6 +6,21 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta.2] - 2026-12-27
+
+### Changed
+
+- PS3: when the GPU does not finish the first frame of the moving background,
+  zftpd returns to the XMB, and the next start draws a still background without
+  shaders. On a real console 1.9.0-beta left the screen black (#24): this
+  release looks for the cause and may not fix it yet.
+- PS3: the controller works even when the display does not open.
+
+### Added
+
+- PS3: `/dev_hdd0/zftpd-log.txt` records each step of the display start-up. It
+  can be read over FTP when the screen stays black.
+
 ## [1.9.0-beta] - 2026-12-26
 
 ### Added
