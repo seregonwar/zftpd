@@ -11,21 +11,36 @@
  * because reading video memory back for blending is very slow, and copies them
  * to a texture.  The GPU lays that texture over the moving waves at every
  * frame (assets/ps3/screen.fcg).
+ *
+ * A console may refuse what the emulator accepts, and a stuck GPU cannot be
+ * recovered from here.  So PS3_SIMPLE_MARK exists while the first GPU frame is
+ * on its way: when it is still there at the next start, the CPU draws a still
+ * background too and the GPU only shows the frames.
  */
 
 #include "ps3_screen.h"
+#include "ftp_config.h"
 
+#include <errno.h>
 #include <io/pad.h>
 #include <malloc.h>
 #include <math.h>
 #include <rsx/rsx.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/systime.h>
 #include <sysutil/video.h>
 
 #define HOST_SIZE (1024U * 1024U)
 #define COMMAND_SIZE (512U * 1024U)
+
+/* A new version tries the GPU background again. */
+#define PS3_SIMPLE_MARK "/dev_hdd0/zftpd-simple-" RELEASE_VERSION
+#define LOG_MAX (64 * 1024)
+#define FLIP_TIMEOUT_US 3000000U
 
 #define EMBED(name, file)                                                      \
   __asm__(".section .rodata\n.balign 8\n" #name ":\n.incbin \"" file           \
@@ -45,6 +60,8 @@ EMBED(ps3_fragment_shader, "screen.fpo");
 
 static gcmContextData *g_context = NULL;
 static u32 g_frame[2];     /* offsets of the frames in video memory */
+static u32 *g_pixels[2];   /* the same frames, for the CPU */
+static int g_simple = 0;   /* no shaders: see PS3_SIMPLE_MARK */
 static u32 g_shader;       /* offset of the fragment program */
 static u32 g_depth;        /* unused, but a surface must have one */
 static u32 *g_texture[2];  /* video memory: the picture on screen, the next one */
@@ -56,6 +73,20 @@ static int g_width;
 static int g_height;
 static float g_light = 0.0f;
 static float g_light_target = 1.0f;
+
+void ps3_log(const char *format, ...) {
+  struct stat st;
+  int full = (stat(PS3_LOG_PATH, &st) == 0) && (st.st_size > LOG_MAX);
+  FILE *file = fopen(PS3_LOG_PATH, full ? "w" : "a");
+  if (file == NULL) return;
+  fprintf(file, "%6u ms  ", (unsigned)((u64)sysGetSystemTime() / 1000U % 1000000U));
+  va_list args;
+  va_start(args, format);
+  (void)vfprintf(file, format, args);
+  va_end(args);
+  fputc('\n', file);
+  (void)fclose(file);
+}
 
 static int sx(int x) { return x * g_width / SCREEN_W; }
 static int sy(int y) { return y * g_height / SCREEN_H; }
@@ -82,6 +113,50 @@ static void upload(void) {
   size_t count = (size_t)g_width * (size_t)g_height / 2U;
   for (size_t i = 0; i < count; i++) to[i] = from[i];
   g_shown ^= 1;
+}
+
+/* The picture over a still version of the background, into the hidden frame. */
+static void paint_simple(void) {
+  static const int stops[3][3] = {{8, 92, 116}, {8, 60, 122}, {5, 19, 52}};
+  g_back ^= 1;
+  volatile u32 *to = g_pixels[g_back];
+  const u32 *from = g_canvas;
+  int light = (int)(g_light_target * 256.0f);
+  for (int y = 0; y < g_height; y++) {
+    int at = y * 512 / g_height, part = at >> 8, mix = at & 255, back[3];
+    for (int i = 0; i < 3; i++) {
+      back[i] = (stops[part][i] * (256 - mix) + stops[part + 1][i] * mix) >> 8;
+    }
+    for (int x = 0; x < g_width; x++) {
+      u32 over = *from++;
+      int under = 255 - (int)(over >> 24);
+      u32 r = (u32)(((int)((over >> 16) & 255U) + back[0] * under / 255) * light) >> 8;
+      u32 g = (u32)(((int)((over >> 8) & 255U) + back[1] * under / 255) * light) >> 8;
+      u32 b = (u32)(((int)(over & 255U) + back[2] * under / 255) * light) >> 8;
+      *to++ = (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
+static void show_frame(void) {
+  (void)gcmSetFlip(g_context, (u8)g_back);
+  rsxFlushBuffer(g_context);
+  gcmSetWaitFlip(g_context);
+}
+
+/* @return 0 once the last frame is on screen, -1 when the GPU is stuck. */
+static int wait_flip(const char *what) {
+  u32 waited = 0;
+  while ((gcmGetFlipStatus() != 0U) && (waited < FLIP_TIMEOUT_US)) {
+    usleep(1000);
+    waited += 1000U;
+  }
+  gcmControlRegister *gpu = gcmGetControlRegister();
+  int done = gcmGetFlipStatus() == 0U;
+  ps3_log("%s: %s after %u ms, put %08x get %08x", what,
+          done ? "shown" : "STUCK", (unsigned)(waited / 1000U),
+          (unsigned)gpu->put, (unsigned)gpu->get);
+  return done ? 0 : -1;
 }
 
 static void set_target(void) {
@@ -155,6 +230,10 @@ static void set_picture(void) {
 
 /* Draw one frame and ask the console to show it. */
 static void draw_frame(void) {
+  if (g_simple != 0) {
+    show_frame();
+    return;
+  }
   static u64 start = 0;
   u64 now = (u64)sysGetSystemTime(); /* microseconds */
   if (start == 0U) start = now;
@@ -187,26 +266,44 @@ static void draw_frame(void) {
   }
   rsxDrawVertexEnd(g_context);
 
-  (void)gcmSetFlip(g_context, (u8)g_back);
-  rsxFlushBuffer(g_context);
-  gcmSetWaitFlip(g_context);
+  show_frame();
   g_back ^= 1;
 }
 
+static int failed(const char *step, int code) {
+  ps3_log("FAILED %s: %08x", step, (unsigned)code);
+  return -1;
+}
+
 int ps3_screen_open(void) {
+  ps3_log("--- zftpd " RELEASE_VERSION);
+  /* First, and whatever happens to the display: buttons must work. */
+  int rc = ioPadInit(7);
+  ps3_log("controller: %08x", (unsigned)rc);
+
   videoState state;
   videoResolution resolution;
-  if ((videoGetState(0, 0, &state) != 0) ||
-      (videoGetResolution(state.displayMode.resolution, &resolution) != 0)) {
-    return -1;
+  memset(&state, 0, sizeof(state));
+  rc = videoGetState(0, 0, &state);
+  /* The output may still be changing mode when a program starts. */
+  for (int i = 0; (i < 40) && ((rc != 0) || (state.state != 0U)); i++) {
+    usleep(50000);
+    rc = videoGetState(0, 0, &state);
   }
+  ps3_log("video: %08x state %u resolution %u aspect %u", (unsigned)rc,
+          (unsigned)state.state, (unsigned)state.displayMode.resolution,
+          (unsigned)state.displayMode.aspect);
+  if (rc != 0) return failed("videoGetState", rc);
+  rc = videoGetResolution(state.displayMode.resolution, &resolution);
+  if (rc != 0) return failed("videoGetResolution", rc);
 
   void *host = memalign(HOST_SIZE, HOST_SIZE);
-  if (host == NULL) return -1;
+  if (host == NULL) return failed("memalign", errno);
   gcmContextData *context = NULL;
-  if (rsxInit(&context, COMMAND_SIZE, HOST_SIZE, host) != 0) {
+  rc = rsxInit(&context, COMMAND_SIZE, HOST_SIZE, host);
+  if (rc != 0) {
     free(host);
-    return -1;
+    return failed("rsxInit", rc);
   }
 
   g_width = resolution.width;
@@ -221,40 +318,79 @@ int ps3_screen_open(void) {
   config.pitch = pitch;
 
   g_canvas = calloc(1, size);
-  if ((g_canvas == NULL) || (videoConfigure(0, &config, NULL, 0) != 0)) return -1;
+  if (g_canvas == NULL) return failed("calloc", errno);
+  rc = videoConfigure(0, &config, NULL, 0);
+  if (rc != 0) return failed("videoConfigure", rc);
 
   gcmSetFlipMode(GCM_FLIP_VSYNC);
   for (u32 i = 0; i < 2U; i++) {
     u32 unused = 0;
     g_texture[i] = video_memory(size, &unused);
-    if ((g_texture[i] == NULL) || (video_memory(size, &g_frame[i]) == NULL) ||
-        (gcmSetDisplayBuffer((u8)i, g_frame[i], pitch, (u32)g_width,
-                             (u32)g_height) != 0)) {
-      return -1;
+    g_pixels[i] = video_memory(size, &g_frame[i]);
+    if ((g_texture[i] == NULL) || (g_pixels[i] == NULL)) {
+      return failed("video memory", (int)i);
     }
+    rc = gcmSetDisplayBuffer((u8)i, g_frame[i], pitch, (u32)g_width, (u32)g_height);
+    if (rc != 0) return failed("gcmSetDisplayBuffer", rc);
   }
-  if (video_memory(size, &g_depth) == NULL) return -1;
+  if (video_memory(size, &g_depth) == NULL) return failed("depth memory", 0);
+  ps3_log("display ready: %dx%d", g_width, g_height);
+
+  /* The plain background, without shaders. */
+  g_context = context;
+  paint_simple();
+  gcmResetFlipStatus();
+  show_frame();
+  if (wait_flip("plain frame") != 0) {
+    g_context = NULL;
+    return -1;
+  }
+
+  struct stat mark;
+  g_simple = stat(PS3_SIMPLE_MARK, &mark) == 0;
+  if (g_simple != 0) {
+    ps3_log("simple mode: the GPU background did not work last time");
+    return 0;
+  }
 
   void *code = NULL;
   u32 code_size = 0;
   rsxFragmentProgramGetUCode((rsxFragmentProgram *)(uintptr_t)ps3_fragment_shader,
                              &code, &code_size);
   u32 *shader = video_memory(code_size, &g_shader);
-  if (shader == NULL) return -1;
+  if (shader == NULL) return failed("shader memory", 0);
   for (u32 i = 0; i < code_size / 4U; i++) {
     ((volatile u32 *)shader)[i] = ((const u32 *)code)[i];
   }
 
-  g_context = context;
+  FILE *file = fopen(PS3_SIMPLE_MARK, "w");
+  if (file != NULL) (void)fclose(file);
   upload();
+  g_back ^= 1;
   gcmResetFlipStatus();
   draw_frame();
-  (void)ioPadInit(7);
+  if (wait_flip("GPU frame") != 0) {
+    g_context = NULL;
+    return PS3_SCREEN_STUCK;
+  }
+  (void)remove(PS3_SIMPLE_MARK);
   return 0;
 }
 
 int ps3_screen_ready(void) {
-  if ((g_context == NULL) || (gcmGetFlipStatus() != 0U)) return 0;
+  static unsigned frames = 0;
+  static u64 last = 0;
+  if (g_context == NULL) return 0;
+  u64 now = (u64)sysGetSystemTime();
+  if (gcmGetFlipStatus() != 0U) {
+    if ((last != 0U) && (now - last > FLIP_TIMEOUT_US)) {
+      (void)wait_flip("later frame");
+      last = 0; /* log it once */
+    }
+    return 0;
+  }
+  last = now;
+  if (++frames == 100U) ps3_log("100 frames shown");
   gcmResetFlipStatus();
   draw_frame();
   return 1;
@@ -267,8 +403,14 @@ void ps3_screen_begin(void) {
 void ps3_screen_end(int dimmed) {
   g_light_target = (dimmed != 0) ? 0.22f : 1.0f;
   /* The GPU may still be reading the other texture. */
-  while (gcmGetFlipStatus() != 0U) usleep(500);
-  upload();
+  for (u32 i = 0; (i < FLIP_TIMEOUT_US / 500U) && (gcmGetFlipStatus() != 0U); i++) {
+    usleep(500);
+  }
+  if (g_simple != 0) {
+    paint_simple();
+  } else {
+    upload();
+  }
 }
 
 void ps3_screen_close(void) {
@@ -282,7 +424,7 @@ unsigned ps3_screen_buttons(void) {
   static unsigned held[MAX_PORT_NUM];
   unsigned pressed = 0;
   padInfo info;
-  if ((g_context == NULL) || (ioPadGetInfo(&info) != 0)) return 0;
+  if (ioPadGetInfo(&info) != 0) return 0;
   for (u32 port = 0; port < MAX_PORT_NUM; port++) {
     padData data;
     if (info.status[port] == 0U) {

@@ -1038,7 +1038,9 @@ int main(void) {
   printf("[zftpd - ps3] Version " RELEASE_VERSION "\n");
   install_signal_handlers();
   (void)sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, ps3_sysutil_callback, NULL);
-  if (ps3_screen_open() != 0) printf("[zftpd - ps3] No display\n");
+  int screen = ps3_screen_open();
+  ps3_log("screen: %d", screen);
+  if (screen == PS3_SCREEN_STUCK) return EXIT_FAILURE;
 
   if (pal_network_init() != FTP_OK) {
     return ps3_fail("The network could not be started");
@@ -1087,6 +1089,7 @@ int main(void) {
   }
 #endif
 
+  ps3_log("FTP running, web %s", (http_running != 0) ? "running" : "off");
   const char *problem = NULL;
   while ((ps3_run_screen(&g_server_ctx, http_running, problem) ==
           PS3_UI_TO_BACKGROUND) &&
@@ -1094,7 +1097,7 @@ int main(void) {
     problem = "The XMB did not accept the plugin";
   }
 
-  printf("[zftpd - ps3] Shutting down...\n");
+  ps3_log("quitting");
 #if ENABLE_ZHTTPD
   event_loop_stop(g_event_loop);
   if (http_running != 0) (void)pthread_join(http_thread, NULL);

@@ -34,7 +34,16 @@ enum {
   BUTTON_SQUARE = 0x80
 };
 
-/** Take over the display.  @return 0 on success. */
+/* Readable over FTP even when nothing shows on the screen. */
+#define PS3_LOG_PATH "/dev_hdd0/zftpd-log.txt"
+void ps3_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/** The GPU hangs: only leaving the program frees it.  The next start draws a
+ *  simpler screen. */
+#define PS3_SCREEN_STUCK 1
+
+/** Take over the display and the controllers.
+ *  @return 0 on success, PS3_SCREEN_STUCK, or -1 without a display. */
 int ps3_screen_open(void);
 void ps3_screen_close(void);
 
