@@ -6,6 +6,21 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta.3] - 2026-12-27
+
+### Fixed
+
+- PS3: zftpd now loads the system module that reads the free space of a drive.
+  Without it the screen stopped, and probably the web page too, on a real
+  console (#24). The emulator does not need the module, so this fix still has to
+  be confirmed on a console.
+
+### Added
+
+- PS3: when the screen stops for 20 seconds, zftpd records the step in
+  `/dev_hdd0/zftpd-log.txt` and returns to the XMB. The next start skips that
+  step. The log also says why the web server did not start.
+
 ## [1.9.0-beta.2] - 2026-12-27
 
 ### Changed

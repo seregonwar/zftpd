@@ -45,7 +45,7 @@ Start your payload loader, then send zftpd to it. A notification shows the addre
 
 You need custom firmware. On the first real console it was tried on, FTP worked but the screen stayed black. Please report how it goes on yours in [issue 24](https://github.com/seregonwar/zftpd/issues/24). To start zftpd from a file manager instead, use the `.self`.
 
-To keep FTP on while you play, install [1.9.0-beta.2](https://github.com/seregonwar/zftpd/releases/tag/v1.9.0-beta.2) and press □ (Run in background) on the zftpd screen. It needs HEN or a custom firmware with Cobra, lasts until you restart the console, and leaves the web file manager off. To stop it, open zftpd again and press □. The background mode has not been tried on a console yet: if the XMB freezes, restarting clears it.
+To keep FTP on while you play, install [1.9.0-beta.3](https://github.com/seregonwar/zftpd/releases/tag/v1.9.0-beta.3) and press □ (Run in background) on the zftpd screen. It needs HEN or a custom firmware with Cobra, lasts until you restart the console, and leaves the web file manager off. To stop it, open zftpd again and press □. The background mode has not been tried on a console yet: if the XMB freezes, restarting clears it.
 
 Not available on PS3: installed games, PKG installation, downloads from a link, exFAT image extraction, fan control and hardware readings.
 
