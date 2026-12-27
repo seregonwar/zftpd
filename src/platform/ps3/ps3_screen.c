@@ -19,6 +19,7 @@
  */
 
 #include "ps3_screen.h"
+#include "ps3_watch.h"
 #include "ftp_config.h"
 
 #include <errno.h>
@@ -26,7 +27,6 @@
 #include <malloc.h>
 #include <math.h>
 #include <rsx/rsx.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +39,6 @@
 
 /* A new version tries the GPU background again. */
 #define PS3_SIMPLE_MARK "/dev_hdd0/zftpd-simple-" RELEASE_VERSION
-#define LOG_MAX (64 * 1024)
 #define FLIP_TIMEOUT_US 3000000U
 
 #define EMBED(name, file)                                                      \
@@ -73,20 +72,6 @@ static int g_width;
 static int g_height;
 static float g_light = 0.0f;
 static float g_light_target = 1.0f;
-
-void ps3_log(const char *format, ...) {
-  struct stat st;
-  int full = (stat(PS3_LOG_PATH, &st) == 0) && (st.st_size > LOG_MAX);
-  FILE *file = fopen(PS3_LOG_PATH, full ? "w" : "a");
-  if (file == NULL) return;
-  fprintf(file, "%6u ms  ", (unsigned)((u64)sysGetSystemTime() / 1000U % 1000000U));
-  va_list args;
-  va_start(args, format);
-  (void)vfprintf(file, format, args);
-  va_end(args);
-  fputc('\n', file);
-  (void)fclose(file);
-}
 
 static int sx(int x) { return x * g_width / SCREEN_W; }
 static int sy(int y) { return y * g_height / SCREEN_H; }

@@ -30,6 +30,7 @@
 #include <sys/statvfs.h>
 #include <sys/systime.h>
 #include <sys/thread.h>
+#include <sysmodule/sysmodule.h>
 
 #define ID_NONE 0xFFFFFFFFU /* PTHREAD_MUTEX_INITIALIZER */
 #define THREAD_PRIORITY 1500
@@ -553,10 +554,25 @@ ssize_t pread(int fd, void *buffer, size_t count, off_t offset) {
   return result;
 }
 
+#ifndef PS3_PLUGIN
+static s32 g_fs_module = -1;
+static void load_fs_module(void) { g_fs_module = sysModuleLoad(SYSMODULE_FS); }
+#endif
+
 int statvfs(const char *path, struct statvfs *out) {
   u32 block = 0;
   u64 free_blocks = 0;
   memset(out, 0, sizeof(*out));
+#ifndef PS3_PLUGIN
+  /* sysFsGetFreeSize() lives in a module that a program must load: without it
+   * the caller never returns (#24).  RPCS3 does not need it. */
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  (void)pthread_once(&once, load_fs_module);
+  if (g_fs_module != 0) {
+    errno = ENOSYS;
+    return -1;
+  }
+#endif
   if ((sysFsGetFreeSize(path, &block, &free_blocks) != 0) || (block == 0U)) {
     errno = ENOSYS;
     return -1;

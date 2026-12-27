@@ -286,7 +286,7 @@ ifeq ($(TARGET),ps5)
 endif
 ifeq ($(TARGET),ps3)
 SOURCES += src/platform/ps3/ps3_compat.c src/platform/ps3/ps3_screen.c src/platform/ps3/ps3_ui.c src/platform/ps3/ps3_qr.c \
-    src/platform/ps3/ps3_background.c
+    src/platform/ps3/ps3_background.c src/platform/ps3/ps3_watch.c
 endif
 ifeq ($(TARGET),ps5)
 SOURCES += src/platform/ps5/ps5_fw_offsets.c

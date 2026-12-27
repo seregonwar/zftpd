@@ -1001,7 +1001,9 @@ int main(void) {
 #include "ps3_background.h"
 #include "ps3_screen.h"
 #include "ps3_ui.h"
+#include "ps3_watch.h"
 #include <sys/process.h>
+#include <sysmodule/sysmodule.h>
 #include <sysutil/sysutil.h>
 
 /* Priority and stack of the main thread: without this block the console picks
@@ -1019,8 +1021,9 @@ static void ps3_sysutil_callback(u64 status, u64 param, void *user) {
 static ps3_ui_choice_t ps3_run_screen(ftp_server_context_t *server,
                                       int web_running, const char *error) {
   while (!g_shutdown_requested) {
-    (void)sysUtilCheckCallback();
+    if (ps3_step(STEP_SYSTEM) != 0) (void)sysUtilCheckCallback();
     ps3_ui_choice_t choice = ps3_ui_update(server, web_running, error);
+    (void)ps3_step(STEP_NONE);
     if (choice != PS3_UI_STAY) return choice;
     usleep(10000);
   }
@@ -1041,13 +1044,16 @@ int main(void) {
   int screen = ps3_screen_open();
   ps3_log("screen: %d", screen);
   if (screen == PS3_SCREEN_STUCK) return EXIT_FAILURE;
+  ps3_watch_start();
+  /* 0 when some firmware loads it for us: see statvfs() in ps3_compat.c. */
+  ps3_log("file system module: %08x", (unsigned)sysModuleIsLoaded(SYSMODULE_FS));
 
   if (pal_network_init() != FTP_OK) {
     return ps3_fail("The network could not be started");
   }
 
   /* The server may already run in the XMB, on the port we want. */
-  while (ps3_background_slot() != 0) {
+  while ((ps3_step(STEP_LOADER) != 0) && (ps3_background_slot() != 0)) {
     if (ps3_run_screen(NULL, 0, NULL) != PS3_UI_STOP_BACKGROUND) {
       pal_network_fini();
       ps3_screen_close();
@@ -1057,6 +1063,8 @@ int main(void) {
       return ps3_fail("The background server did not stop");
     }
   }
+
+  (void)ps3_step(STEP_NONE);
 
   /* "/" lists the console mount points: dev_hdd0, dev_usb000, dev_bdvd... */
   ftp_error_t err =
@@ -1082,10 +1090,15 @@ int main(void) {
   char bind_address[24];
   (void)snprintf(bind_address, sizeof(bind_address), "0.0.0.0:%u",
                  (unsigned)HTTP_DEFAULT_PORT);
+  errno = 0;
   g_http_server = http_server_create(g_event_loop, bind_address, "/");
-  if ((g_http_server != NULL) &&
-      (start_http_thread(&http_thread, g_event_loop) == 0)) {
-    http_running = 1;
+  int web_error = errno;
+  if (g_http_server != NULL) {
+    web_error = start_http_thread(&http_thread, g_event_loop);
+    http_running = (web_error == 0);
+  }
+  if (http_running == 0) {
+    ps3_log("web: %s error %d", (g_http_server != NULL) ? "thread" : "socket", web_error);
   }
 #endif
 

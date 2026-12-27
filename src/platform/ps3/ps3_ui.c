@@ -16,6 +16,7 @@
 #include "ps3_background.h"
 #include "ps3_qr.h"
 #include "ps3_screen.h"
+#include "ps3_watch.h"
 
 #include <stdatomic.h>
 #include <string.h>
@@ -102,12 +103,17 @@ static uint32_t rate(uint64_t now, uint64_t before, uint64_t elapsed) {
 static void collect(ftp_server_context_t *server, uint64_t elapsed) {
   static unsigned tick = 0;
   if ((tick++ % 10U) == 0U) { /* every 5 seconds: cables and drives move */
-    g_can_background = (server != NULL) && (ps3_background_available() != 0);
-    if (pal_network_get_primary_ip(g_ip, sizeof(g_ip)) != FTP_OK) g_ip[0] = '\0';
+    g_can_background = (ps3_step(STEP_LOADER) != 0) && (server != NULL) &&
+                       (ps3_background_available() != 0);
+    if ((ps3_step(STEP_ADDRESS) == 0) ||
+        (pal_network_get_primary_ip(g_ip, sizeof(g_ip)) != FTP_OK)) {
+      g_ip[0] = '\0';
+    }
     if (strcmp(g_ip, "0.0.0.0") == 0) g_ip[0] = '\0';
+    int readable = ps3_step(STEP_DRIVES);
     for (size_t i = 0; i < sizeof(g_drives) / sizeof(g_drives[0]); i++) {
       struct statvfs fs;
-      int found = statvfs(g_drives[i].path, &fs) == 0;
+      int found = (readable != 0) && statvfs(g_drives[i].path, &fs) == 0;
       g_drives[i].total = found ? (uint64_t)fs.f_blocks * fs.f_frsize : 0U;
       g_drives[i].available = found ? (uint64_t)fs.f_bavail * fs.f_frsize : 0U;
     }
@@ -121,7 +127,7 @@ static void collect(ftp_server_context_t *server, uint64_t elapsed) {
   g_total_in = in;
   g_total_out = out;
 
-  if (server == NULL) return;
+  if ((ps3_step(STEP_CLIENTS) == 0) || (server == NULL)) return;
   (void)pthread_mutex_lock(&server->session_lock);
   for (size_t i = 0; i < FTP_MAX_SESSIONS; i++) {
     ftp_session_t *session = &server->sessions[i];
@@ -377,7 +383,7 @@ ps3_ui_choice_t ps3_ui_update(ftp_server_context_t *server, int web_running,
   if (last_press == 0U) last_press = now;
   g_background = (server == NULL) && (error == NULL);
 
-  unsigned buttons = ps3_screen_buttons();
+  unsigned buttons = (ps3_step(STEP_CONTROLLER) != 0) ? ps3_screen_buttons() : 0U;
   if (buttons != 0U) {
     int asleep = now - last_press >= DIM_AFTER_MS;
     last_press = now;
@@ -413,8 +419,11 @@ ps3_ui_choice_t ps3_ui_update(ftp_server_context_t *server, int web_running,
     last_tick = now;
     changed = 1;
   }
-  if ((ps3_screen_ready() == 0) || (changed == 0)) return PS3_UI_STAY;
+  if ((ps3_step(STEP_SHOW) == 0) || (ps3_screen_ready() == 0) || (changed == 0)) {
+    return PS3_UI_STAY;
+  }
   changed = 0;
+  if (ps3_step(STEP_DRAW) == 0) return PS3_UI_STAY;
 
   ps3_screen_begin();
   draw_header(error == NULL);
