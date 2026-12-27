@@ -204,7 +204,7 @@ jobs:
               BUILD_TYPE=release \
               ENABLE_ZHTTPD="${{ matrix.zhttpd }}" \
               ENABLE_MCP=0 \
-              ENABLE_PKG_INSTALL=0 \
+              ENABLE_PKG_INSTALL=1 \
               clean all
           elif [ "${{ matrix.platform }}" = "ps5" ]; then
             make \
@@ -213,7 +213,7 @@ jobs:
               BUILD_TYPE=release \
               ENABLE_ZHTTPD="${{ matrix.zhttpd }}" \
               ENABLE_MCP=0 \
-              ENABLE_PKG_INSTALL=0 \
+              ENABLE_PKG_INSTALL=1 \
               ENABLE_LIBTORRENT="${{ matrix.zhttpd }}" \
               clean all
           else

@@ -8,7 +8,9 @@ the computer or one already on the console storage.
 or an HTTP(S) link. Console files are served by zftpd with HTTP byte ranges.
 The PS5 route launches an installer helper through elfldr and polls
 `sceAppInstUtilGetInstallStatus`; PS4 uses BGFT. Host tests cover the HTTP
-range path, but an actual PS5/PS4 installation still needs console validation.
+range path. A PS5 install over an HTTP link has been validated on firmware
+14.42 (kstuff + the elfldr-delivered helper); a PS4 install still needs
+console validation.
 The design notes below record the intended behavior and may include items that
 are not yet implemented.
 
@@ -21,13 +23,13 @@ are not yet implemented.
   `ENABLE_PKG_INSTALL` must default to on whenever `ENABLE_ZHTTPD=1`, and stay
   overridable with `ENABLE_PKG_INSTALL=0`. Verify a release build still links
   before committing this default.
-- **Off in the published releases**: the release workflow builds every artifact
-  with `ENABLE_PKG_INSTALL=0`. A build without the installer stubs its
-  endpoints (HTTP 409 `PKG installation is disabled for this build`) and the
-  web UI hides every entry point behind the flag the daemon reports in
-  `/api/status` (`features.pkg_install`): the *Install PKG* action in Games,
-  the *Install package* item in the file explorer, and the install progress
-  pollers.
+- **Enabled in the published releases**: the release workflow builds the PS4
+  and PS5 artifacts with `ENABLE_PKG_INSTALL=1` (still overridable with
+  `ENABLE_PKG_INSTALL=0`). A build without the installer stubs its endpoints
+  (HTTP 409 `PKG installation is disabled for this build`) and the web UI
+  hides every entry point behind the flag the daemon reports in `/api/status`
+  (`features.pkg_install`): the *Install PKG* action in Games, the *Install
+  package* item in the file explorer, and the install progress pollers.
 - The package is **never read into memory**: it is served over HTTP on loopback
   and the system installer pulls it from that URL.
 
