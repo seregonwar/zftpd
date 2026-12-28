@@ -242,7 +242,7 @@ jobs:
 
           elif [ "${{ matrix.platform }}" = "ps4" ] || [ "${{ matrix.platform }}" = "ps5" ]; then
             # PS4/PS5: upload .elf and .bin directly (ready for payload injection)
-            find "$variant_dir" -maxdepth 1 \( -name '*.elf' -o -name '*.bin' \) -print -exec cp {} dist/ \;
+            find "$variant_dir" -maxdepth 1 \( -name 'zftpd-*.elf' -o -name 'zftpd-*.bin' \) -print -exec cp {} dist/ \;
             ls -la dist/
 
           elif [ "${{ matrix.platform }}" = "macos" ]; then
