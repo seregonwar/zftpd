@@ -6,6 +6,24 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta.4] - 2026-12-28
+
+### Fixed
+
+- PS3: FTP in the background did not start on a console with Cobra, and could
+  not be stopped (#24). Cobra starts a plugin on a thread without thread-local
+  storage, which the C library needs. Tested with a copy of Cobra's loader in
+  the emulator: it still has to be confirmed on a console.
+- PS3: when an old background server does not stop, zftpd starts its own server
+  instead of only showing an error.
+
+### Added
+
+- PS3: the log has the result of starting and stopping the background server.
+- PS4 and PS5: the published files can install PKG files from the web page (#25).
+  Installing from a link was tried on a PS5 with firmware 14.42; it has not been
+  tried on a PS4.
+
 ## [1.9.0-beta.3] - 2026-12-27
 
 ### Fixed
