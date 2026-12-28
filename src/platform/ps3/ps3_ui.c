@@ -21,6 +21,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include <sys/statvfs.h>
+#include <sysutil/sysutil.h>
 
 #define WHITE 0xF4FAFD
 #define MUTED 0xA9C4D6
@@ -50,7 +51,7 @@ typedef struct {
 } drive_t;
 
 static client_t g_clients[FTP_MAX_SESSIONS];
-static drive_t g_drives[] = {{"/dev_hdd0", "Internal drive", 0, 0},
+static drive_t g_drives[] = {{"/dev_hdd0", NULL, 0, 0},
                              {"/dev_usb000", "USB 1", 0, 0},
                              {"/dev_usb001", "USB 2", 0, 0},
                              {"/dev_usb002", "USB 3", 0, 0},
@@ -87,7 +88,27 @@ static const char *bytes_text(char *out, size_t size, uint64_t bytes,
   }
   (void)snprintf(out, size, ((unit < 2U) || (value >= 100.0)) ? "%.0f %s%s" : "%.1f %s%s",
                  value, units[unit], suffix);
+  char *point = strchr(out, '.');
+  if (point != NULL) *point = ps3_text(".", ",", ",")[0];
   return out;
+}
+
+const char *ps3_text(const char *english, const char *portuguese,
+                     const char *italian) {
+  static s32 language = -1;
+  if ((language < 0) &&
+      (sysUtilGetSystemParamInt(SYSUTIL_SYSTEMPARAM_ID_LANG, &language) != 0)) {
+    language = SYSUTIL_LANG_ENGLISH_US;
+  }
+  switch (language) {
+  case SYSUTIL_LANG_PORTUGUESE_PT:
+  case SYSUTIL_LANG_PORTUGUESE_BR:
+    return portuguese;
+  case SYSUTIL_LANG_ITALIAN:
+    return italian;
+  default:
+    return english;
+  }
 }
 
 /*===========================================================================*
@@ -185,13 +206,16 @@ static void text_right(int x, int y, int size, uint32_t color, const char *text)
 static void draw_header(int healthy) {
   ps3_draw_logo(60, 26, 92);
   ps3_draw_text(168, 26, 42, WHITE, "zftpd");
-  ps3_draw_text(170, 82, 18, MUTED, "Version " RELEASE_VERSION " for PlayStation 3");
+  ps3_draw_text(170, 82, 18, MUTED, ps3_text("Version " RELEASE_VERSION " for PlayStation 3",
+                         "Versão " RELEASE_VERSION " para PlayStation 3",
+                         "Versione " RELEASE_VERSION " per PlayStation 3"));
 
-  const char *text = (healthy == 0)       ? "Not working"
-                     : (g_ip[0] == '\0')  ? "No network"
-                     : g_background       ? "In background"
-                     : transfer_running() ? "Transferring"
-                                          : "Ready";
+  const char *text =
+      (healthy == 0)       ? ps3_text("Not working", "Com problema", "Non funziona")
+      : (g_ip[0] == '\0')  ? ps3_text("No network", "Sem rede", "Nessuna rete")
+      : g_background       ? ps3_text("In background", "Em segundo plano", "In background")
+      : transfer_running() ? ps3_text("Transferring", "Transferindo", "Trasferimento")
+                           : ps3_text("Ready", "Pronto", "Pronto");
   uint32_t color = ((healthy == 0) || (g_ip[0] == '\0')) ? WARNING : ACCENT;
   int width = ps3_text_width(20, text) + 62;
   ps3_draw_rect(1216 - width, 48, width, 44, 22, PANEL, 170);
@@ -200,46 +224,67 @@ static void draw_header(int healthy) {
 }
 
 static void draw_connect(int web_running, const char *error) {
-  panel(64, 132, 640, 236, "Connect from your PC or phone");
+  panel(64, 132, 640, 236,
+        ps3_text("Connect from your PC or phone", "Conecte-se pelo PC ou celular",
+                 "Collegati dal PC o dal telefono"));
   if ((error != NULL) || (g_ip[0] == '\0')) {
     ps3_draw_text(88, 196, 28, WARNING,
-                  (error != NULL) ? error : "This PS3 is not on a network");
+                  (error != NULL) ? error
+                                  : ps3_text("This PS3 is not on a network",
+                                             "Este PS3 não está em uma rede",
+                                             "Questa PS3 non è in rete"));
     ps3_draw_text(88, 244, 20, MUTED,
-                  (error != NULL) ? "Quit and start zftpd again."
-                                  : "Connect a cable or Wi-Fi: the address will appear here.");
+                  (error != NULL)
+                      ? ps3_text("Quit and start zftpd again.",
+                                 "Saia e abra o zftpd novamente.",
+                                 "Esci e avvia di nuovo zftpd.")
+                      : ps3_text("Connect a cable or Wi-Fi: the address will appear here.",
+                                 "Conecte um cabo ou o Wi-Fi: o endereço aparecerá aqui.",
+                                 "Collega un cavo o il Wi-Fi: l'indirizzo apparirà qui."));
     return;
   }
   char text[64];
-  ps3_draw_text(88, 178, 18, MUTED, "In a browser");
+  ps3_draw_text(88, 178, 18, MUTED, ps3_text("In a browser", "No navegador", "In un browser"));
   if (g_background) web_running = 0;
 #if ENABLE_ZHTTPD
   (void)snprintf(text, sizeof(text), "http://%s:%u", g_ip, (unsigned)HTTP_DEFAULT_PORT);
   ps3_draw_text(88, 202, 32, (web_running != 0) ? ACCENT : WARNING,
                 (web_running != 0) ? text
-                : g_background     ? "Off while in background"
-                                   : "The web page did not start");
+                : g_background
+                    ? ps3_text("Off while in background", "Desligado em segundo plano",
+                               "Spento in background")
+                    : ps3_text("The web page did not start", "A página web não iniciou",
+                               "La pagina web non è partita"));
   uint8_t code[PS3_QR_SIDE * PS3_QR_SIDE];
   if ((web_running != 0) && (ps3_qr_encode(text, code) == 0)) {
     ps3_draw_qr(524, 156, 158, code, PS3_QR_SIDE);
-    text_centered(603, 317, 18, MUTED, "Scan to open");
+    text_centered(603, 317, 18, MUTED,
+                  ps3_text("Scan to open", "Leia para abrir", "Inquadra e apri"));
   }
 #else
   (void)web_running;
-  ps3_draw_text(88, 206, 28, MUTED, "Not included in this version");
+  ps3_draw_text(88, 206, 28, MUTED,
+                ps3_text("Not included in this version", "Não incluído nesta versão",
+                         "Non incluso in questa versione"));
 #endif
-  ps3_draw_text(88, 270, 18, MUTED, "In an FTP app");
+  ps3_draw_text(88, 270, 18, MUTED,
+                ps3_text("In an FTP app", "Em um app de FTP", "In un'app FTP"));
   int width = ps3_draw_text(88, 294, 32, ACCENT, g_ip);
-  (void)snprintf(text, sizeof(text), "port %u", (unsigned)FTP_DEFAULT_PORT);
+  (void)snprintf(text, sizeof(text), ps3_text("port %u", "porta %u", "porta %u"),
+                 (unsigned)FTP_DEFAULT_PORT);
   ps3_draw_text(88 + width + 18, 300, 26, WHITE, text);
 }
 
 static void draw_speed(void) {
   char text[32];
-  panel(728, 132, 488, 236, "Transfer speed");
+  panel(728, 132, 488, 236,
+        ps3_text("Transfer speed", "Velocidade de transferência", "Velocità di trasferimento"));
   const uint64_t totals[2] = {g_total_in, g_total_out};
   uint32_t *const rates[2] = {g_rate_in, g_rate_out};
   static const uint32_t colors[2] = {ACCENT, SENT};
-  static const char *const names[2] = {GLYPH_DOWN "To the PS3", GLYPH_UP "From the PS3"};
+  const char *const names[2] = {
+      ps3_text(GLYPH_DOWN "To the PS3", GLYPH_DOWN "Para o PS3", GLYPH_DOWN "Verso la PS3"),
+      ps3_text(GLYPH_UP "From the PS3", GLYPH_UP "Do PS3", GLYPH_UP "Dalla PS3")};
   uint32_t peak = 1024U * 1024U;
   for (int i = 0; i < HISTORY; i++) {
     if (g_rate_in[i] > peak) peak = g_rate_in[i];
@@ -251,7 +296,8 @@ static void draw_speed(void) {
     ps3_draw_text(x, 194, 32, WHITE,
                   bytes_text(text, sizeof(text), rates[side][HISTORY - 1], "/s"));
     ps3_draw_text(x, 238, 16, MUTED,
-                  bytes_text(text, sizeof(text), totals[side], " in total"));
+                  bytes_text(text, sizeof(text), totals[side],
+                             ps3_text(" in total", " no total", " in totale")));
     /* Filled curve, with a line on top; older values fade away. */
     int last = -1;
     for (int i = 0; i < 204; i++) {
@@ -274,11 +320,16 @@ static void draw_clients(void) {
   char text[48], speed[24];
   unsigned count = client_count();
   int row = 0;
-  (void)snprintf(text, sizeof(text), (count != 0U) ? "FTP clients: %u" : "FTP clients", count);
+  (void)snprintf(text, sizeof(text), (count != 0U) ? ps3_text("FTP clients: %u", "Clientes FTP: %u", "Client FTP: %u")
+                               : ps3_text("FTP clients", "Clientes FTP", "Client FTP"),
+                 count);
   panel(64, 392, 308, 228, text);
   if (count == 0U) {
     ps3_draw_text(88, 440, 18, MUTED,
-                  g_background ? "Not counted in background." : "Nobody is connected.");
+                  g_background ? ps3_text("Not counted in background.", "Sem contagem agora.",
+                                          "Non contati in background.")
+                               : ps3_text("Nobody is connected.", "Ninguém conectado.",
+                                          "Nessuno è collegato."));
     return;
   }
   for (size_t i = 0; (i < FTP_MAX_SESSIONS) && (row < 3); i++) {
@@ -293,7 +344,7 @@ static void draw_clients(void) {
                      bytes_text(speed, sizeof(speed), fastest, "/s"));
       ps3_draw_text(86, y + 24, 18, receiving ? ACCENT : SENT, text);
     } else {
-      ps3_draw_text(88, y + 24, 18, MUTED, "Connected");
+      ps3_draw_text(88, y + 24, 18, MUTED, ps3_text("Connected", "Conectado", "Collegato"));
     }
   }
   if (count > 3U) {
@@ -304,16 +355,20 @@ static void draw_clients(void) {
 
 static void draw_storage(void) {
   int row = 0;
-  panel(396, 392, 308, 228, "Storage");
+  panel(396, 392, 308, 228, ps3_text("Storage", "Armazenamento", "Spazio"));
   for (size_t i = 0; (i < sizeof(g_drives) / sizeof(g_drives[0])) && (row < 3); i++) {
     const drive_t *drive = &g_drives[i];
     if (drive->total == 0U) continue;
     char text[32];
     int y = 434 + row++ * 58;
     int used = (int)((drive->total - drive->available) * 260U / drive->total);
-    ps3_draw_text(420, y, 18, WHITE, drive->name);
+    ps3_draw_text(420, y, 18, WHITE,
+                  (drive->name != NULL)
+                      ? drive->name
+                      : ps3_text("Internal drive", "Disco interno", "Disco interno"));
     text_right(680, y, 18, MUTED,
-               bytes_text(text, sizeof(text), drive->available, " free"));
+               bytes_text(text, sizeof(text), drive->available,
+                          ps3_text(" free", " livres", " liberi")));
     ps3_draw_rect(420, y + 30, 260, 8, 4, WHITE, 45);
     if (used >= 8) {
       ps3_draw_rect(420, y + 30, used, 8, 4,
@@ -324,8 +379,9 @@ static void draw_storage(void) {
 
 static void draw_support(void) {
   /* Same order as LINKS in tools/make_ps3_assets.py. */
-  static const char *const names[] = {"Donate", "GitHub", "Follow on X"};
-  panel(728, 392, 488, 228, "Support zftpd");
+  const char *const names[] = {ps3_text("Donate", "Doar", "Dona"), "GitHub",
+                               ps3_text("Follow on X", "Seguir no X", "Segui su X")};
+  panel(728, 392, 488, 228, ps3_text("Support zftpd", "Apoie o zftpd", "Sostieni zftpd"));
   for (int i = 0; i < 3; i++) {
     int x = 742 + i * 156;
     ps3_draw_qr(x, 434, 148, ps3_link_codes + i * LINK_SIDE * LINK_SIDE, LINK_SIDE);
@@ -336,43 +392,84 @@ static void draw_support(void) {
 static void draw_hints(void) {
   int x = 64;
   if (client_count() != 0U) {
-    x += ps3_draw_text(x, 642, 22, WHITE, GLYPH_TRIANGLE " Disconnect clients") + 44;
+    x += ps3_draw_text(x, 642, 22, WHITE,
+                       ps3_text(GLYPH_TRIANGLE " Disconnect clients",
+                                GLYPH_TRIANGLE " Desconectar clientes",
+                                GLYPH_TRIANGLE " Scollega client")) + 44;
   }
   if (g_background || g_can_background) {
     x += ps3_draw_text(x, 642, 22, WHITE,
-                       g_background ? GLYPH_SQUARE " Stop background"
-                                    : GLYPH_SQUARE " Run in background") + 44;
+                       g_background ? ps3_text(GLYPH_SQUARE " Stop background",
+                                               GLYPH_SQUARE " Parar segundo plano",
+                                               GLYPH_SQUARE " Ferma background")
+                                    : ps3_text(GLYPH_SQUARE " Run in background",
+                                               GLYPH_SQUARE " Usar em segundo plano",
+                                               GLYPH_SQUARE " Usa in background")) + 44;
   }
-  x += ps3_draw_text(x, 642, 22, WHITE, GLYPH_CIRCLE " Quit") + 44;
+  x += ps3_draw_text(x, 642, 22, WHITE,
+                     ps3_text(GLYPH_CIRCLE " Quit", GLYPH_CIRCLE " Sair",
+                              GLYPH_CIRCLE " Esci")) + 44;
   ps3_draw_text(x, 644, 20, MUTED,
-                g_background       ? "FTP stays on after you quit, also in games."
-                : g_can_background ? ""
-                                   : "Keep zftpd open while you transfer files.");
+                g_background ? ps3_text("FTP stays on after you quit, also in games.",
+                                        "O FTP continua depois de sair, também nos jogos.",
+                                        "L'FTP resta attivo dopo l'uscita, anche nei giochi.")
+                : g_can_background
+                    ? ""
+                    : ps3_text("Keep zftpd open while you transfer files.",
+                               "Deixe o zftpd aberto durante as transferências.",
+                               "Tieni aperto zftpd mentre trasferisci i file."));
 }
 
 static void draw_question(void) {
-  static const struct {
-    const char *title, *note, *answers;
-  } questions[] = {
-      [ASK_QUIT] = {"Stop zftpd and quit?", "Your files will no longer be reachable.",
-                    GLYPH_CROSS " Quit        " GLYPH_CIRCLE " Stay"},
-      [ASK_DISCONNECT] = {"Disconnect every FTP client?",
-                          "They can connect again at any time.",
-                          GLYPH_CROSS " Disconnect        " GLYPH_CIRCLE " Cancel"},
-      [ASK_BACKGROUND] = {"Run FTP in the background?",
-                          "zftpd closes and FTP stays on, also during games.",
-                          GLYPH_CROSS " Run        " GLYPH_CIRCLE " Cancel"},
-      [ASK_STOP_BACKGROUND] = {"Stop FTP in the background?",
-                               "Transfers in progress will be interrupted.",
-                               GLYPH_CROSS " Stop        " GLYPH_CIRCLE " Cancel"},
-  };
+  const char *title, *note, *yes, *no = ps3_text("Cancel", "Cancelar", "Annulla");
+  switch (g_question) {
+  case ASK_QUIT:
+    title = ps3_text("Stop zftpd and quit?", "Parar o zftpd e sair?",
+                     "Fermare zftpd e uscire?");
+    note = ps3_text("Your files will no longer be reachable.",
+                    "Seus arquivos não estarão mais acessíveis.",
+                    "I tuoi file non saranno più raggiungibili.");
+    yes = ps3_text("Quit", "Sair", "Esci");
+    no = ps3_text("Stay", "Ficar", "Resta");
+    break;
+  case ASK_DISCONNECT:
+    title = ps3_text("Disconnect every FTP client?", "Desconectar todos os clientes FTP?",
+                     "Scollegare tutti i client FTP?");
+    note = ps3_text("They can connect again at any time.",
+                    "Eles podem se conectar de novo quando quiserem.",
+                    "Possono ricollegarsi quando vogliono.");
+    yes = ps3_text("Disconnect", "Desconectar", "Scollega");
+    break;
+  case ASK_BACKGROUND:
+    title = ps3_text("Run FTP in the background?", "Usar o FTP em segundo plano?",
+                     "Usare l'FTP in background?");
+    note = ps3_text("zftpd closes and FTP stays on, also during games.",
+                    "O zftpd fecha e o FTP continua, também durante os jogos.",
+                    "zftpd si chiude e l'FTP resta attivo, anche durante i giochi.");
+    yes = ps3_text("Run", "Usar", "Usa");
+    break;
+  default: /* ASK_STOP_BACKGROUND */
+    title = ps3_text("Stop FTP in the background?", "Parar o FTP em segundo plano?",
+                     "Fermare l'FTP in background?");
+    note = ps3_text("Transfers in progress will be interrupted.",
+                    "As transferências em andamento serão interrompidas.",
+                    "I trasferimenti in corso si interromperanno.");
+    yes = ps3_text("Stop", "Parar", "Ferma");
+    break;
+  }
+  if (transfer_running()) {
+    note = ps3_text("The transfer in progress will be interrupted.",
+                    "A transferência em andamento será interrompida.",
+                    "Il trasferimento in corso si interromperà.");
+  }
+  char answers[64];
+  (void)snprintf(answers, sizeof(answers), GLYPH_CROSS " %s        " GLYPH_CIRCLE " %s",
+                 yes, no);
   ps3_draw_rect(0, 0, SCREEN_W, SCREEN_H, 0, 0x000000, 150);
   ps3_draw_rect(290, 250, 700, 220, 24, 0x0B3A6B, 255);
-  text_centered(640, 278, 30, WHITE, questions[g_question].title);
-  text_centered(640, 326, 20, transfer_running() ? WARNING : MUTED,
-                transfer_running() ? "The transfer in progress will be interrupted."
-                                   : questions[g_question].note);
-  text_centered(640, 396, 24, WHITE, questions[g_question].answers);
+  text_centered(640, 278, 30, WHITE, title);
+  text_centered(640, 326, 20, transfer_running() ? WARNING : MUTED, note);
+  text_centered(640, 396, 24, WHITE, answers);
 }
 
 ps3_ui_choice_t ps3_ui_update(ftp_server_context_t *server, int web_running,

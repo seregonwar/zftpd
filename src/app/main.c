@@ -1049,7 +1049,9 @@ int main(void) {
   ps3_log("file system module: %08x", (unsigned)sysModuleIsLoaded(SYSMODULE_FS));
 
   if (pal_network_init() != FTP_OK) {
-    return ps3_fail("The network could not be started");
+    return ps3_fail(ps3_text("The network could not be started",
+                             "Não foi possível iniciar a rede",
+                             "Impossibile avviare la rete"));
   }
 
   /* The server may already run in the XMB, on the port we want. */
@@ -1074,7 +1076,10 @@ int main(void) {
     pal_network_fini();
     char error[80];
     (void)snprintf(error, sizeof(error),
-                   "The FTP server did not start (error %d)", (int)err);
+                   ps3_text("The FTP server did not start (error %d)",
+                            "O servidor FTP não iniciou (erro %d)",
+                            "Il server FTP non è partito (errore %d)"),
+                   (int)err);
     return ps3_fail(error);
   }
 
@@ -1106,7 +1111,9 @@ int main(void) {
   while ((ps3_run_screen(&g_server_ctx, http_running, problem) ==
           PS3_UI_TO_BACKGROUND) &&
          (ps3_background_start() != 0)) {
-    problem = "The XMB did not accept the plugin";
+    problem = ps3_text("The XMB did not accept the plugin",
+                       "O XMB não aceitou o plugin",
+                       "La XMB non ha accettato il plugin");
   }
 
   ps3_log("quitting");

@@ -21,6 +21,11 @@ typedef enum {
   PS3_UI_STOP_BACKGROUND /* unload the plugin */
 } ps3_ui_choice_t;
 
+/** The sentence in the language of the console; English when it is another. */
+const char *ps3_text(const char *english, const char *portuguese,
+                     const char *italian)
+    __attribute__((format_arg(1), format_arg(2), format_arg(3)));
+
 /**
  * Read the controller and refresh the zftpd screen; call it often.
  *

@@ -2,6 +2,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
 
   /* ── Toasts ─────────────────────────────────────────────────────────── */
@@ -33,7 +34,7 @@
         class: 'toast-action', type: 'button', text: opts.action.label,
         onclick: function () { dismiss(); opts.action.fn(); }
       }) : null,
-      el('button', { class: 'toast-close', type: 'button', 'aria-label': 'Dismiss', onclick: dismiss }, ZF.icon('x'))
+      el('button', { class: 'toast-close', type: 'button', 'aria-label': T('Dismiss'), onclick: dismiss }, ZF.icon('x'))
     ]);
     node.addEventListener('mouseenter', function () { clearTimeout(timer); });
     node.addEventListener('mouseleave', function () { arm(); });
@@ -51,7 +52,7 @@
   };
 
   ZF.toastError = function (err, prefix) {
-    var msg = (err && err.message) ? err.message : String(err || 'Something went wrong');
+    var msg = (err && err.message) ? err.message : String(err || T('Something went wrong'));
     ZF.toast(prefix ? prefix + ': ' + msg : msg, { type: 'error' });
   };
 
@@ -130,7 +131,7 @@
       el('div', { class: 'dialog-head' }, [
         el('h2', { class: 'dialog-title', id: titleId, text: o.title }),
         el('button', {
-          type: 'button', class: 'btn btn-ghost btn-icon btn-sm dialog-close', 'aria-label': 'Close',
+          type: 'button', class: 'btn btn-ghost btn-icon btn-sm dialog-close', 'aria-label': T('Close'),
           onclick: function () { if (!d.busy) d.close(null); }
         }, ZF.icon('x'))
       ]),
@@ -204,7 +205,7 @@
       var ul = el('ul', { class: 'name-list' });
       var max = 8;
       for (var i = 0; i < Math.min(o.names.length, max); i++) ul.appendChild(el('li', { text: o.names[i] }));
-      if (o.names.length > max) ul.appendChild(el('li', { class: 'subtle', text: 'and ' + (o.names.length - max) + ' more' }));
+      if (o.names.length > max) ul.appendChild(el('li', { class: 'subtle', text: T('and {0} more', o.names.length - max) }));
       content.appendChild(ul);
     }
     if (o.note) {
@@ -217,7 +218,7 @@
       title: o.title,
       content: content,
       actions: [
-        { id: 'cancel', label: o.cancelLabel || 'Cancel' },
+        { id: 'cancel', label: o.cancelLabel || T('Cancel') },
         { id: 'ok', label: o.confirmLabel || 'OK', kind: o.danger ? 'danger' : 'primary', submit: true }
       ],
       onOpen: function (d) { d.buttons[o.danger ? 'cancel' : 'ok'].focus(); }
@@ -256,7 +257,7 @@
       title: o.title,
       content: field,
       actions: [
-        { id: 'cancel', label: 'Cancel' },
+        { id: 'cancel', label: T('Cancel') },
         { id: 'ok', label: o.confirmLabel || 'OK', kind: 'primary', submit: true }
       ],
       onOpen: function () {
@@ -274,7 +275,7 @@
         value = input.value;
         if (!o.submit) return true;
         return o.submit(value).then(function () { return true; }, function (err) {
-          error.textContent = (err && err.message) || 'Failed';
+          error.textContent = (err && err.message) || T('Failed');
           input.className = 'input is-invalid';
           input.focus();
           return false;
@@ -286,17 +287,17 @@
   /** Validation shared by every "name" prompt. */
   ZF.validateName = function (name, existing, current) {
     name = String(name);
-    if (!name.trim()) return 'Enter a name.';
-    if (name !== name.trim()) return 'Names cannot start or end with a space.';
-    if (/[\/\\]/.test(name)) return 'Names cannot contain / or \\.';
-    if (name === '.' || name.indexOf('..') >= 0) return 'Names cannot contain "..".';
-    if (/[\x00-\x1f]/.test(name)) return 'Names cannot contain control characters.';
-    if (name.length > 255) return 'Names must be 255 characters or fewer.';
+    if (!name.trim()) return T('Enter a name.');
+    if (name !== name.trim()) return T('Names cannot start or end with a space.');
+    if (/[\/\\]/.test(name)) return T('Names cannot contain / or \\.');
+    if (name === '.' || name.indexOf('..') >= 0) return T('Names cannot contain "..".');
+    if (/[\x00-\x1f]/.test(name)) return T('Names cannot contain control characters.');
+    if (name.length > 255) return T('Names must be 255 characters or fewer.');
     if (existing && name !== current) {
       var lower = name.toLowerCase();
       for (var i = 0; i < existing.length; i++) {
-        if (existing[i] === name) return 'An item with this name already exists.';
-        if (existing[i].toLowerCase() === lower && existing[i] !== current) return 'An item with this name already exists.';
+        if (existing[i] === name) return T('An item with this name already exists.');
+        if (existing[i].toLowerCase() === lower && existing[i] !== current) return T('An item with this name already exists.');
       }
     }
     return null;
@@ -321,7 +322,7 @@
       (function (it, isLast) {
         if (k > 0) host.appendChild(ZF.icon('chevron-right', 'crumb-sep'));
         if (k === 1 && hidden.length) {
-          var more = el('button', { type: 'button', class: 'crumb', title: 'Show hidden path segments', 'aria-label': 'Show more' }, el('span', { text: '\u2026' }));
+          var more = el('button', { type: 'button', class: 'crumb', title: T('Show hidden path segments'), 'aria-label': T('Show more') }, el('span', { text: '\u2026' }));
           more.addEventListener('click', function (e) {
             e.stopPropagation();
             ZF.menu(hidden.map(function (h) {
@@ -334,8 +335,8 @@
         var b = el('button', {
           type: 'button', class: 'crumb' + (isLast ? ' is-last' : ''),
           title: it.path, 'aria-current': isLast ? 'location' : null
-        }, it.root ? (isLast ? [ZF.icon('drive'), el('span', { class: 'crumb-root-label', text: 'Root' })] : ZF.icon('drive')) : el('span', { text: it.label }));
-        if (it.root && !isLast) b.setAttribute('aria-label', 'Root');
+        }, it.root ? (isLast ? [ZF.icon('drive'), el('span', { class: 'crumb-root-label', text: T('Root') })] : ZF.icon('drive')) : el('span', { text: it.label }));
+        if (it.root && !isLast) b.setAttribute('aria-label', T('Root'));
         b.addEventListener('click', function (e) { e.stopPropagation(); onNavigate(it.path); });
         host.appendChild(b);
       })(visible[k], k === visible.length - 1);
@@ -351,7 +352,7 @@
   ZF.pickFolder = function (o) {
     var current = ZF.path.norm(o.start || '/');
     var crumbs = el('div', { class: 'crumbs' });
-    var list = el('div', { class: 'picker-list', role: 'listbox', 'aria-label': 'Folders' });
+    var list = el('div', { class: 'picker-list', role: 'listbox', 'aria-label': T('Folders') });
     var dest = el('div', { class: 'picker-dest' });
     var err = el('div', { class: 'field-hint picker-note', role: 'status' });
     var names = [];
@@ -359,10 +360,10 @@
     var seq = 0;
     var dialog;
 
-    var newBtn = ZF.button({ icon: 'folder-plus', label: 'New folder', kind: 'ghost' });
+    var newBtn = ZF.button({ icon: 'folder-plus', label: T('New folder'), kind: 'ghost' });
     newBtn.addEventListener('click', function () {
       ZF.prompt({
-        title: 'New folder', label: 'Name', value: '', confirmLabel: 'Create',
+        title: T('New folder'), label: T('Name'), value: '', confirmLabel: T('Create'),
         validate: function (v) { return ZF.validateName(v, names); },
         submit: function (v) { return ZF.api.mkdir(current, v); }
       }).then(function (name) {
@@ -372,10 +373,10 @@
 
     function update() {
       ZF.clear(dest);
-      dest.appendChild(document.createTextNode(o.files ? 'Package: ' : 'Destination: '));
+      dest.appendChild(document.createTextNode((o.files ? T('Package:') : T('Destination:')) + ' '));
       dest.appendChild(el('strong', { text: o.files ? (chosen || current) : current }));
       var msg = o.check ? o.check(current) : null;
-      if (o.files && !chosen) msg = msg || 'Choose a package';
+      if (o.files && !chosen) msg = msg || T('Choose a package');
       err.textContent = msg || '';
       if (dialog) dialog.buttons.ok.disabled = !!msg;
     }
@@ -385,7 +386,7 @@
       current = ZF.path.norm(path);
       ZF.renderCrumbs(crumbs, current, load, 4);
       update();
-      ZF.clear(list).appendChild(el('div', { class: 'picker-empty', text: 'Loading\u2026' }));
+      ZF.clear(list).appendChild(el('div', { class: 'picker-empty', text: T('Loading\u2026') }));
       ZF.api.list(current).then(function (res) {
         if (my !== seq) return;
         ZF.clear(list);
@@ -406,7 +407,7 @@
         dirs.sort(ZF.naturalCompare);
         files.sort(ZF.naturalCompare);
         if (!dirs.length && !files.length) {
-          list.appendChild(el('div', { class: 'picker-empty', text: o.files ? 'Nothing to choose here' : 'No subfolders' }));
+          list.appendChild(el('div', { class: 'picker-empty', text: o.files ? T('Nothing to choose here') : T('No subfolders') }));
           return;
         }
         for (var j = 0; j < dirs.length; j++) {
@@ -442,13 +443,13 @@
     ]);
 
     dialog = ZF.dialog({
-      title: o.title || 'Choose a folder',
+      title: o.title || T('Choose a folder'),
       size: 'md',
       content: content,
       footLeft: newBtn,
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'ok', label: o.confirmLabel || 'Select', kind: 'primary', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'ok', label: o.confirmLabel || T('Select'), kind: 'primary', submit: true }
       ],
       onAction: function (id) {
         if (id === 'ok' && o.files && !chosen) return false;

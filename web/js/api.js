@@ -10,6 +10,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var api = {};
   var E = encodeURIComponent;
   var BACKOFF = [500, 1000, 2000, 4000, 8000, 10000];
@@ -103,7 +104,7 @@
     if (ctl) init.signal = ctl.signal;
     return new Promise(function (resolve, reject) {
       var timer = setTimeout(function () {
-        var e = new Error('No answer from zftpd');
+        var e = new Error(T('No answer from zftpd'));
         e.timeout = true;
         reject(e);
         if (ctl) ctl.abort();
@@ -112,7 +113,7 @@
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (j) {
-        if (!j || j.ok !== true) throw new Error('Unexpected status response');
+        if (!j || j.ok !== true) throw new Error(T('Unexpected status response'));
         if (conn.instanceId === null || j.instance_id === conn.instanceId) return j;
         return refreshToken(init).then(function () { return j; });
       }).then(function (j) { clearTimeout(timer); resolve(j); },
@@ -187,7 +188,7 @@
   /* ── Requests ───────────────────────────────────────────────────────── */
 
   function offlineError() {
-    var e = new Error('Not connected to zftpd. Wait for the connection to come back and try again.');
+    var e = new Error(T('Not connected to zftpd. Wait for the connection to come back and try again.'));
     e.offline = true;
     return e;
   }
@@ -197,9 +198,9 @@
     if (text) {
       try { data = JSON.parse(text); } catch (e) { data = null; }
     }
-    var msg = (data && (data.error || data.message)) ||
-      (text && text.length < 160 && text.charAt(0) !== '<' ? text : '') ||
-      ('Request failed (HTTP ' + status + ')');
+    var msg = T((data && (data.error || data.message)) ||
+      (text && text.length < 160 && text.charAt(0) !== '<' ? text : '')) ||
+      T('Request failed (HTTP {0})', status);
     var err = new Error(msg);
     err.status = status;
     err.data = data;
@@ -227,7 +228,7 @@
     }, function () {
       if (mutating) conn.changes--;
       transportFailed();
-      var err = new Error('Cannot reach zftpd.');
+      var err = new Error(T('Cannot reach zftpd.'));
       err.network = true;
       throw err;
     });
@@ -239,7 +240,7 @@
   /* Some endpoints answer HTTP 200 with { ok:false, message, code }. */
   function soft(res) {
     if (res && res.ok === false) {
-      var err = new Error(res.message || 'Operation failed');
+      var err = new Error(res.message ? T(res.message) : T('Operation failed'));
       err.code = res.code;
       err.data = res;
       throw err;
@@ -340,10 +341,10 @@
         else reject(httpError(xhr.status, xhr.responseText));
       };
       xhr.onerror = function () {
-        reject(new Error('The server closed the connection. The name or destination may not be allowed.'));
+        reject(new Error(T('The server closed the connection. The name or destination may not be allowed.')));
       };
       xhr.onabort = function () {
-        var e = new Error('Cancelled');
+        var e = new Error(T('Cancelled'));
         e.cancelled = true;
         reject(e);
       };
@@ -370,7 +371,7 @@
   api.gameLaunch = function (id) {
     return post('/api/admin/launch' + qs({ id: id })).then(function (res) {
       if (res && (res.ok === true || res.status === 'ok')) return res;
-      return soft(res && res.ok === false ? res : { ok: false, message: 'Launch failed' });
+      return soft(res && res.ok === false ? res : { ok: false, message: T('Launch failed') });
     });
   };
   api.gameRepair = function (id) { return post('/api/admin/games/repair_visibility' + qs({ id: id })).then(soft); };

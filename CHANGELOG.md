@@ -6,6 +6,15 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta.5] - 2026-12-28
+
+### Added
+
+- The web page is available in Brazilian Portuguese and Italian (#26). It uses
+  the language of the browser; choose another in Settings → Appearance.
+- PS3: the zftpd screen is in Portuguese or Italian when the console is.
+- A guide to correct a translation or add a language: `docs/translations.md`.
+
 ## [1.9.0-beta.4] - 2026-12-28
 
 ### Fixed

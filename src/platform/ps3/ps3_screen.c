@@ -53,7 +53,8 @@ EMBED(ps3_fragment_shader, "screen.fpo");
 
 #define FONT_CELL 64
 #define FONT_EM 46
-#define FONT_GLYPHS 101
+#define FONT_SYMBOLS 101 /* ASCII and the symbols of ps3_screen.h */
+#define FONT_GLYPHS (FONT_SYMBOLS + 64) /* then U+00C0 to U+00FF */
 #define LOGO_SIDE 128
 #define QR_MARGIN 4
 
@@ -454,9 +455,13 @@ static int glyph_edge(int glyph) {
   return (ps3_font[glyph * 2] << 8) | ps3_font[glyph * 2 + 1];
 }
 
-static int glyph_index(char c) {
-  int glyph = (int)(unsigned char)c - 32;
-  return ((glyph < 0) || (glyph >= FONT_GLYPHS)) ? '?' - 32 : glyph;
+/* Glyph at *text, which moves to the next one.  UTF-8, up to U+00FF. */
+static int next_glyph(const char **text) {
+  unsigned c = (unsigned char)*(*text)++;
+  if ((c == 0xC3U) && (((unsigned char)**text & 0xC0U) == 0x80U)) {
+    return FONT_SYMBOLS + ((unsigned char)*(*text)++ & 0x3F);
+  }
+  return ((c < 32U) || (c >= 32U + FONT_SYMBOLS)) ? '?' - 32 : (int)c - 32;
 }
 
 /* Interpolated sample at (u, v), in 1/256 of a pixel. */
@@ -472,8 +477,8 @@ static int sample(const uint8_t *plane, int stride, int step, int w, int h, int 
 
 int ps3_text_width(int size, const char *text) {
   int width = 0;
-  for (; *text != '\0'; text++) {
-    int glyph = glyph_index(*text);
+  while (*text != '\0') {
+    int glyph = next_glyph(&text);
     width += glyph_edge(glyph + 1) - glyph_edge(glyph) - 2;
   }
   return width * size / FONT_EM;
@@ -484,8 +489,8 @@ int ps3_draw_text(int x, int y, int size, uint32_t color, const char *text) {
   const uint8_t *atlas = ps3_font + (FONT_GLYPHS + 1) * 2;
   int tall = sy(size * FONT_CELL / FONT_EM), top = sy(y);
   int advance = 0; /* in font pixels */
-  for (const char *p = text; *p != '\0'; p++) {
-    int glyph = glyph_index(*p);
+  for (const char *p = text; *p != '\0';) {
+    int glyph = next_glyph(&p);
     int edge = glyph_edge(glyph), cell = glyph_edge(glyph + 1) - edge;
     int left = sx(x * FONT_EM + advance * size) / FONT_EM;
     int wide = sx(cell * size) / FONT_EM;

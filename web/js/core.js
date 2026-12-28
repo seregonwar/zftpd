@@ -7,6 +7,7 @@ window.ZF = ZF;
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var D = document;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var XLINK = 'http://www.w3.org/1999/xlink';
@@ -170,7 +171,7 @@ window.ZF = ZF;
     var units = ['KB', 'MB', 'GB', 'TB', 'PB'];
     var i = -1;
     do { n = n / 1024; i++; } while (n >= 1024 && i < units.length - 1);
-    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' ' + units[i];
+    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ZF.decimal) + ' ' + units[i];
   };
 
   ZF.rate = function (bps) {
@@ -190,12 +191,13 @@ window.ZF = ZF;
     return s + 's';
   };
 
+  /** plural(3, 'item') looks up '{0} items': a language file needs both forms. */
   ZF.plural = function (n, one, many) {
-    return n + ' ' + (n === 1 ? one : (many || one + 's'));
+    return T('{0} ' + (n === 1 ? one : (many || one + 's')), n);
   };
 
   ZF.number = function (n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ZF.decimal === ',' ? '.' : ',');
   };
 
   ZF.percent = function (part, total) {
@@ -228,16 +230,16 @@ window.ZF = ZF;
   /* ── File types ─────────────────────────────────────────────────────── */
 
   var TYPES = [
-    { kind: 'image', label: 'Image', icon: 'image', ext: 'png jpg jpeg gif bmp webp svg ico tif tiff heic' },
-    { kind: 'video', label: 'Video', icon: 'video', ext: 'mp4 m4v mkv mov avi webm wmv flv' },
-    { kind: 'audio', label: 'Audio', icon: 'audio', ext: 'mp3 wav flac aac ogg m4a opus wma at9' },
-    { kind: 'archive', label: 'Archive', icon: 'archive', ext: 'zip 7z rar tar gz tgz bz2 xz zst lz4' },
-    { kind: 'package', label: 'Game package', icon: 'package', ext: 'pkg fpkg ffpkg' },
-    { kind: 'image-disk', label: 'Disk image', icon: 'disc', ext: 'exfat ffpfs iso img pup' },
-    { kind: 'text', label: 'Text', icon: 'file-text', ext: 'txt md log ini cfg conf csv tsv nfo lst' },
-    { kind: 'code', label: 'Source', icon: 'code', ext: 'c h cc cpp hpp py js ts json xml yml yaml toml html htm css sh lua rs go java php rb mk' },
-    { kind: 'binary', label: 'Executable', icon: 'file', ext: 'elf self sprx prx so dll exe' },
-    { kind: 'document', label: 'Document', icon: 'file-text', ext: 'pdf doc docx odt rtf' }
+    { kind: 'image', label: T('Image'), icon: 'image', ext: 'png jpg jpeg gif bmp webp svg ico tif tiff heic' },
+    { kind: 'video', label: T('Video'), icon: 'video', ext: 'mp4 m4v mkv mov avi webm wmv flv' },
+    { kind: 'audio', label: T('Audio'), icon: 'audio', ext: 'mp3 wav flac aac ogg m4a opus wma at9' },
+    { kind: 'archive', label: T('Archive'), icon: 'archive', ext: 'zip 7z rar tar gz tgz bz2 xz zst lz4' },
+    { kind: 'package', label: T('Game package'), icon: 'package', ext: 'pkg fpkg ffpkg' },
+    { kind: 'image-disk', label: T('Disk image'), icon: 'disc', ext: 'exfat ffpfs iso img pup' },
+    { kind: 'text', label: T('Text'), icon: 'file-text', ext: 'txt md log ini cfg conf csv tsv nfo lst' },
+    { kind: 'code', label: T('Source'), icon: 'code', ext: 'c h cc cpp hpp py js ts json xml yml yaml toml html htm css sh lua rs go java php rb mk' },
+    { kind: 'binary', label: T('Executable'), icon: 'file', ext: 'elf self sprx prx so dll exe' },
+    { kind: 'document', label: T('Document'), icon: 'file-text', ext: 'pdf doc docx odt rtf' }
   ];
   var EXT_MAP = {};
   (function () {
@@ -248,11 +250,12 @@ window.ZF = ZF;
   })();
 
   ZF.fileType = function (name, isDir) {
-    if (isDir) return { kind: 'folder', label: 'Folder', icon: 'folder' };
+    if (isDir) return { kind: 'folder', label: T('Folder'), icon: 'folder' };
     var ext = ZF.path.ext(name);
     var t = EXT_MAP[ext];
     if (t) return { kind: t.kind, label: t.label, icon: t.icon, ext: ext };
-    return { kind: 'file', label: ext ? ext.toUpperCase() + ' file' : 'File', icon: 'file', ext: ext };
+    /* No-break space: '{0} file' is the count, as in '1 file'. */
+    return { kind: 'file', label: ext ? T('{0}\u00a0file', ext.toUpperCase()) : T('File'), icon: 'file', ext: ext };
   };
 
   ZF.isArchive = function (name) { return ZF.fileType(name, false).kind === 'archive'; };
@@ -266,6 +269,7 @@ window.ZF = ZF;
 
   var SETTINGS_KEY = 'zftpd.settings';
   var DEFAULTS = {
+    language: '',
     theme: 'system',
     density: 'comfortable',
     showHidden: false,
@@ -342,7 +346,7 @@ window.ZF = ZF;
       var ok = false;
       try { ok = D.execCommand('copy'); } catch (e) { ok = false; }
       D.body.removeChild(ta);
-      if (ok) resolve(); else reject(new Error('Copy failed'));
+      if (ok) resolve(); else reject(new Error(T('Copy failed')));
     });
   };
 

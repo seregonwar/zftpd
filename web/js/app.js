@@ -2,10 +2,11 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var $ = ZF.byId;
   var P = ZF.path;
   var VIEWS = ['files', 'transfers', 'games', 'system', 'settings'];
-  var TITLES = { files: 'Files', transfers: 'Transfers', games: 'Games', system: 'System', settings: 'Settings' };
+  var TITLES = { files: T('Files'), transfers: T('Transfers'), games: T('Games'), system: T('System'), settings: T('Settings') };
 
   var app = $('app');
   var current = null;
@@ -74,7 +75,7 @@
     var t = TITLES[current] || '';
     if (current === 'files' && ZF.files.current()) {
       var p = ZF.files.current();
-      t = p === '/' ? 'Files' : P.base(p);
+      t = p === '/' ? TITLES.files : P.base(p);
     }
     document.title = t + ' \u2014 zftpd';
   }
@@ -160,7 +161,7 @@
     var root = document.documentElement;
     var cls = root.className.replace(/\s*sidebar-collapsed/g, '');
     root.className = on ? (cls + ' sidebar-collapsed').replace(/^\s+/, '') : cls;
-    var label = on ? 'Expand sidebar' : 'Collapse sidebar';
+    var label = on ? T('Expand sidebar') : T('Collapse sidebar');
     collapseBtn.setAttribute('aria-label', label);
     collapseBtn.setAttribute('aria-expanded', on ? 'false' : 'true');
     collapseBtn.title = label + ' (Ctrl+B)';
@@ -170,7 +171,7 @@
       if (on) items[i].title = text; else items[i].removeAttribute('title');
     }
     var support = ZF.$('.side-support');
-    if (on) support.title = 'Support zftpd'; else support.removeAttribute('title');
+    if (on) support.title = T('Support zftpd'); else support.removeAttribute('title');
     $('conn').title = on ? $('conn-text').textContent : '';
   }
 
@@ -231,7 +232,7 @@
   function renderConnection(info) {
     var phase = info.phase;
     conn.className = 'conn is-' + phase;
-    connText.textContent = phase === 'online' ? 'Connected' : phase === 'offline' ? 'Disconnected' : 'Connecting\u2026';
+    connText.textContent = phase === 'online' ? T('Connected') : phase === 'offline' ? T('Disconnected') : T('Connecting\u2026');
     if (ZF.settings.sidebarCollapsed) conn.title = connText.textContent;
     clearInterval(countdown);
     if (phase === 'online') { banner.hidden = true; return; }
@@ -240,8 +241,8 @@
     var tick = function () {
       var s = Math.max(0, Math.ceil((ZF.api.retryAt() - Date.now()) / 1000));
       bannerText.textContent = ZF.api.phase() === 'connecting' || s <= 0
-        ? 'Connection to zftpd lost. Reconnecting\u2026'
-        : 'Connection to zftpd lost. Retrying in ' + s + ' s. Changes are paused until the connection is back.';
+        ? T('Connection to zftpd lost. Reconnecting\u2026')
+        : T('Connection to zftpd lost. Retrying in {0} s. Changes are paused until the connection is back.', s);
     };
     tick();
     if (phase === 'offline') countdown = setInterval(tick, 500);
@@ -252,9 +253,9 @@
 
   ZF.on('reconnected', function (info) {
     if (info && info.restarted) {
-      ZF.toast('zftpd was restarted. Operations that were running on the server have stopped.', { type: 'warning', timeout: 8000 });
+      ZF.toast(T('zftpd was restarted. Operations that were running on the server have stopped.'), { type: 'warning', timeout: 8000 });
     } else {
-      ZF.toast('Connection restored', { type: 'success', timeout: 2500 });
+      ZF.toast(T('Connection restored'), { type: 'success', timeout: 2500 });
     }
     renderInfo();
     if (current && current !== 'files' && ZF.views[current]) ZF.views[current].enter(parse(location.hash).params || {}, {});
@@ -274,7 +275,7 @@
     var n = ZF.jobs.activeCount() + (ZF.transfers ? ZF.transfers.activeCount() : 0);
     badge.hidden = !n;
     badge.textContent = n ? String(n) : '';
-    badge.setAttribute('aria-label', n ? n + ' active' : '');
+    badge.setAttribute('aria-label', n ? T('{0} active', n) : '');
   }
   ZF.on('jobs', renderBadge);
   ZF.on('badge', renderBadge);

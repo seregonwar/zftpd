@@ -6,8 +6,8 @@ Needs Pillow and qrcode. Run it again when a link below changes.
 usage: make_ps3_assets.py <OpenSans-Semibold.ttf>
 
 font.bin: big-endian u16 left edge of each glyph plus the end of the last one,
-then 64 rows of 8-bit coverage. Glyphs are ASCII 32-126, then the symbols drawn
-below. logo.bin: 128x128 RGBA. qr.bin: 29x29 bytes for each link, 1 is dark.
+then 64 rows of 8-bit coverage. Glyphs are ASCII 32-126, the symbols drawn below
+and the accented letters U+00C0-U+00FF. logo.bin: 128x128 RGBA. qr.bin: 29x29 bytes for each link, 1 is dark.
 """
 
 from pathlib import Path
@@ -57,13 +57,16 @@ def symbols():
 
 def main():
     font = ImageFont.truetype(sys.argv[1], EM)
-    glyphs = []
-    for code in range(32, 127):
+
+    def letter(code):
         width = round(font.getlength(chr(code))) + 2
         image = Image.new("L", (width, CELL))
         ImageDraw.Draw(image).text((1, 0), chr(code), 255, font)
-        glyphs.append(image)
+        return image
+
+    glyphs = [letter(code) for code in range(32, 127)]
     glyphs += symbols()
+    glyphs += [letter(code) for code in range(0xC0, 0x100)]
 
     edges = [0]
     for glyph in glyphs:

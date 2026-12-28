@@ -6,6 +6,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
   var P = ZF.path;
   var api = ZF.api;
@@ -16,30 +17,30 @@
   var POLL_MS = 400;
 
   var ERRNO = {
-    1: 'Operation not permitted', 2: 'No such file or directory', 5: 'I/O error',
-    13: 'Permission denied', 17: 'Already exists', 18: 'Cross-device link',
-    20: 'Not a directory', 21: 'Is a directory', 27: 'File too large',
-    28: 'Not enough free space', 30: 'Read-only file system', 36: 'Name too long',
-    63: 'Name too long', 66: 'Directory not empty'
+    1: T('Operation not permitted'), 2: T('No such file or directory'), 5: T('I/O error'),
+    13: T('Permission denied'), 17: T('Already exists'), 18: T('Cross-device link'),
+    20: T('Not a directory'), 21: T('Is a directory'), 27: T('File too large'),
+    28: T('Not enough free space'), 30: T('Read-only file system'), 36: T('Name too long'),
+    63: T('Name too long'), 66: T('Directory not empty')
   };
 
   var KIND = {
-    upload: { icon: 'upload', verb: 'Uploading', lane: 'upload' },
-    copy: { icon: 'copy', verb: 'Copying', lane: 'copy' },
-    move: { icon: 'move', verb: 'Moving', lane: 'copy' },
-    extract: { icon: 'archive', verb: 'Extracting', lane: 'extract' },
-    dump: { icon: 'download', verb: 'Dumping', lane: 'dump' }
+    upload: { icon: 'upload', verb: T('Uploading'), lane: 'upload' },
+    copy: { icon: 'copy', verb: T('Copying'), lane: 'copy' },
+    move: { icon: 'move', verb: T('Moving'), lane: 'copy' },
+    extract: { icon: 'archive', verb: T('Extracting'), lane: 'extract' },
+    dump: { icon: 'download', verb: T('Dumping'), lane: 'dump' }
   };
 
   var STATE_LABEL = {
-    queued: 'Queued', active: 'In progress', paused: 'Paused',
-    done: 'Done', error: 'Failed', cancelled: 'Cancelled'
+    queued: T('Queued'), active: T('In progress'), paused: T('Paused'),
+    done: T('Done'), error: T('Failed'), cancelled: T('Cancelled')
   };
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function cancelledError() {
-    var e = new Error('Cancelled');
+    var e = new Error(T('Cancelled'));
     e.cancelled = true;
     return e;
   }
@@ -99,7 +100,7 @@
   };
 
   Job.prototype.checkCancel = function () {
-    if (this.interrupted) throw new Error('zftpd restarted while this operation was running.');
+    if (this.interrupted) throw new Error(T('zftpd restarted while this operation was running.'));
     if (this.cancelRequested) throw cancelledError();
   };
 
@@ -137,7 +138,7 @@
       if (err && err.cancelled) job.state = 'cancelled';
       else {
         job.state = 'error';
-        job.error = (err && err.message) || 'Failed';
+        job.error = (err && err.message) || T('Failed');
       }
     }).then(function () {
       job.ended = Date.now();
@@ -173,7 +174,7 @@
     api.copyPause().then(function (res) {
       job.paused = !!(res && res.paused);
       changed();
-    }, function (e) { ZF.toastError(e, 'Could not pause'); });
+    }, function (e) { ZF.toastError(e, T('Could not pause')); });
   }
 
   function dismiss(job) {
@@ -200,7 +201,7 @@
       if (jobs[i].kind === 'dump' && jobs[i].serverDumpId === st.id) { job = jobs[i]; break; }
     }
     if (!job) {
-      job = new Job({ kind: 'dump', title: 'Dump ' + (st.title_id || ''), canCancel: true });
+      job = new Job({ kind: 'dump', title: T('Dump {0}', st.title_id || ''), canCancel: true });
       job.serverDumpId = st.id;
       job.state = 'active';
       jobs.push(job);
@@ -210,17 +211,17 @@
       /* Errors are ignored: the next poll reports the real state. */
       api.dumpCancel(job.serverDumpId).then(null, function () { /* ignore */ });
     };
-    job.title = 'Dump ' + (st.title_id || '');
-    job.detail = st.state === 'launching' ? 'Launching game' :
-      st.state === 'ready' ? 'Ready to download' :
-      st.to_console ? 'Saving on console' : 'Sending to this PC';
+    job.title = T('Dump {0}', st.title_id || '');
+    job.detail = st.state === 'launching' ? T('Launching game') :
+      st.state === 'ready' ? T('Ready to download') :
+      st.to_console ? T('Saving on console') : T('Sending to this PC');
     job.indeterminate = !st.size && st.state !== 'done';
     if (st.state === 'running' || st.state === 'done')
       job.progress(st.state === 'done' ? st.size : (st.bytes_done || 0), st.size || 0);
-    if (st.state === 'done') { job.state = 'done'; job.summary = 'Dump complete'; }
+    if (st.state === 'done') { job.state = 'done'; job.summary = T('Dump complete'); }
     else if (st.state === 'failed') {
       if (st.cancelled) { job.state = 'cancelled'; job.error = ''; }
-      else { job.state = 'error'; job.error = st.message || 'Dump failed'; }
+      else { job.state = 'error'; job.error = T(st.message) || T('Dump failed'); }
     } else job.state = 'active';
     changed();
   }
@@ -254,7 +255,7 @@
   /* Poll `fetcher` until `isDone(state)`; transient network errors are retried. */
   function poll(job, fetcher, onState, isDone) {
     function step() {
-      if (job.interrupted) return Promise.reject(new Error('zftpd restarted while this operation was running.'));
+      if (job.interrupted) return Promise.reject(new Error(T('zftpd restarted while this operation was running.')));
       return fetcher().then(function (st) {
         onState(st);
         if (isDone(st)) return st;
@@ -274,20 +275,21 @@
     var many = names.length > 1;
     var dirs = 0;
     for (var i = 0; i < names.length; i++) if (existing[names[i]] === 'directory') dirs++;
-    var effect = dirs === 0 ? (many ? 'Replacing overwrites the existing files.' : 'Replacing overwrites the existing file.')
-      : dirs === names.length ? 'Replacing merges the folders: files with the same name are overwritten.'
-      : 'Replacing overwrites files and merges folders.';
+    var effect = dirs === 0 ? (many ? T('Replacing overwrites the existing files.') : T('Replacing overwrites the existing file.'))
+      : dirs === names.length ? T('Replacing merges the folders: files with the same name are overwritten.')
+      : T('Replacing overwrites files and merges folders.');
     return ZF.dialog({
-      title: many ? names.length + ' items already exist' : '\u201c' + names[0] + '\u201d already exists',
+      title: many ? T('{0} items already exist', names.length) : T('\u201c{0}\u201d already exists', names[0]),
       content: el('div', null, [
-        el('p', { text: 'The destination ' + dest + ' already contains ' + (many ? 'items with these names' : 'an item with this name') + '. ' + effect }),
+        el('p', { text: (many ? T('The destination {0} already contains items with these names.', dest)
+          : T('The destination {0} already contains an item with this name.', dest)) + ' ' + effect }),
         many ? el('ul', { class: 'name-list' }, names.slice(0, 8).map(function (n) { return el('li', { text: n }); })
-          .concat(names.length > 8 ? [el('li', { class: 'subtle', text: 'and ' + (names.length - 8) + ' more' })] : [])) : null
+          .concat(names.length > 8 ? [el('li', { class: 'subtle', text: T('and {0} more', names.length - 8) })] : [])) : null
       ]),
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'skip', label: many ? 'Skip these' : 'Skip' },
-        { id: 'replace', label: 'Replace', kind: 'primary', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'skip', label: many ? T('Skip these') : T('Skip') },
+        { id: 'replace', label: T('Replace'), kind: 'primary', submit: true }
       ]
     }).promise.then(function (id) {
       if (id === 'replace' || id === 'skip') return id;
@@ -328,7 +330,7 @@
       if (bad) rejected.push(items[i].rel); else ok.push(items[i]);
     }
     if (rejected.length) {
-      ZF.toast(ZF.plural(rejected.length, 'item') + ' skipped: names containing ".." or slashes are not allowed by the server.', { type: 'warning', timeout: 8000 });
+      ZF.toast(T('{0} skipped: names containing ".." or slashes are not allowed by the server.', ZF.plural(rejected.length, 'item')), { type: 'warning', timeout: 8000 });
     }
     if (!ok.length && !dirs.length) return Promise.resolve(null);
 
@@ -369,7 +371,7 @@
       return add({
         kind: 'upload',
         title: title,
-        detail: 'to ' + dest,
+        detail: T('to {0}', dest),
         dest: dest,
         total: total,
         run: function (job) { return runUpload(job, dest, ok, dirs); }
@@ -403,7 +405,7 @@
       var parts = it.rel.split('/');
       var name = parts.pop();
       var dir = parts.length ? P.join(dest, parts.join('/')) : dest;
-      job.detail = items.length > 1 ? (i + 1) + ' of ' + items.length + ' \u00b7 ' + it.rel : 'to ' + dest;
+      job.detail = items.length > 1 ? T('{0} of {1}', i + 1, items.length) + ' \u00b7 ' + it.rel : T('to {0}', dest);
       changed();
       var p;
       if (!it.file.size) {
@@ -429,13 +431,13 @@
     }
 
     return mkdirs(0).then(function () { return next(0); }).then(function () {
-      job.detail = 'to ' + dest;
+      job.detail = T('to {0}', dest);
       if (failures.length) {
         job.error = failures.length === 1 ? failures[0]
-          : failures.length + ' of ' + items.length + ' failed. First error: ' + failures[0];
+          : T('{0} of {1} failed. First error: {2}', failures.length, items.length, failures[0]);
         return null;
       }
-      return items.length > 1 ? ZF.plural(items.length, 'file') + ' uploaded' : 'Uploaded';
+      return items.length > 1 ? T('{0} uploaded', ZF.plural(items.length, 'file')) : T('Uploaded');
     });
   }
 
@@ -443,18 +445,18 @@
 
   function copyErrorMessage(st) {
     if (st.error_errno && ERRNO[st.error_errno]) return ERRNO[st.error_errno];
-    if (st.error_errno) return 'Copy failed (errno ' + st.error_errno + ')';
-    return 'Copy failed';
+    if (st.error_errno) return T('Copy failed (errno {0})', st.error_errno);
+    return T('Copy failed');
   }
 
   /** Returns a reason string when `src` cannot go into `dest`, else null. */
   function transferBlocker(srcs, dest, mode) {
     for (var i = 0; i < srcs.length; i++) {
       if (P.parent(srcs[i]) === dest) {
-        return mode === 'move' ? 'The selected items are already in this folder.'
-          : 'Choose a different folder: the items are already here.';
+        return mode === 'move' ? T('The selected items are already in this folder.')
+          : T('Choose a different folder: the items are already here.');
       }
-      if (P.within(dest, srcs[i])) return 'A folder cannot be ' + (mode === 'move' ? 'moved' : 'copied') + ' into itself.';
+      if (P.within(dest, srcs[i])) return mode === 'move' ? T('A folder cannot be moved into itself.') : T('A folder cannot be copied into itself.');
     }
     return null;
   }
@@ -479,7 +481,7 @@
       return add({
         kind: mode,
         title: list.length === 1 ? P.base(list[0]) : ZF.plural(list.length, 'item'),
-        detail: 'to ' + dest,
+        detail: T('to {0}', dest),
         dest: dest,
         canPause: true,
         run: function (job) { return runTransfer(job, mode, list, dest); }
@@ -500,7 +502,7 @@
       if (i >= srcs.length) return Promise.resolve();
       job.checkCancel();
       var src = srcs[i];
-      job.detail = srcs.length > 1 ? (i + 1) + ' of ' + srcs.length + ' \u00b7 ' + P.base(src) : 'to ' + dest;
+      job.detail = srcs.length > 1 ? T('{0} of {1}', i + 1, srcs.length) + ' \u00b7 ' + P.base(src) : T('to {0}', dest);
       changed();
       return api.copy(src, dest, mode === 'move').then(function () {
         return poll(job, api.copyProgress, function (st) {
@@ -523,13 +525,13 @@
     }
 
     return one(0).then(function () {
-      job.detail = 'to ' + dest;
+      job.detail = T('to {0}', dest);
       if (failures.length) {
         job.error = failures.length === 1 ? failures[0]
-          : failures.length + ' of ' + srcs.length + ' failed. First error: ' + failures[0];
+          : T('{0} of {1} failed. First error: {2}', failures.length, srcs.length, failures[0]);
         return null;
       }
-      return mode === 'move' ? 'Moved' : 'Copied';
+      return mode === 'move' ? T('Moved') : T('Copied');
     });
   }
 
@@ -542,7 +544,7 @@
     return Promise.resolve(add({
       kind: 'extract',
       title: P.base(archive),
-      detail: 'to ' + target,
+      detail: T('to {0}', target),
       dest: target,
       run: function (job) {
         job.touched = [dest, target];
@@ -563,12 +565,12 @@
           }, function (st) { return !st.active; });
         }).then(function (st) {
           if (st.cancelled || job.cancelRequested) throw cancelledError();
-          if (st.error) throw new Error(st.error_msg || 'Extraction failed');
+          if (st.error) throw new Error(T(st.error_msg) || T('Extraction failed'));
           job.indeterminate = false;
-          return 'Extracted';
+          return T('Extracted');
         }, function (e) {
-          if (e && e.status === 415) throw new Error('This build can only extract .zip archives.');
-          if (e && e.status === 409) throw new Error('Another extraction is already running on the server.');
+          if (e && e.status === 415) throw new Error(T('This build can only extract .zip archives.'));
+          if (e && e.status === 409) throw new Error(T('Another extraction is already running on the server.'));
           throw e;
         });
       }
@@ -587,7 +589,7 @@
 
   window.addEventListener('beforeunload', function (e) {
     if (!uploading()) return undefined;
-    var msg = 'Uploads are still running. Leaving this page will stop them.';
+    var msg = T('Uploads are still running. Leaving this page will stop them.');
     e.returnValue = msg;
     return msg;
   });
@@ -608,13 +610,13 @@
       return parts;
     }
     if (job.isFinished()) return parts;
-    if (job.state === 'queued') return ['Waiting'];
-    if (job.indeterminate) return ['Working\u2026'];
-    if (job.total > 0) parts.push(ZF.bytes(job.loaded) + ' of ' + ZF.bytes(job.total));
+    if (job.state === 'queued') return [T('Waiting')];
+    if (job.indeterminate) return [T('Working\u2026')];
+    if (job.total > 0) parts.push(T('{0} of {1}', ZF.bytes(job.loaded), ZF.bytes(job.total)));
     else if (job.loaded > 0) parts.push(ZF.bytes(job.loaded));
     if (st === 'active' && job.speed > 0) {
       parts.push(ZF.rate(job.speed));
-      if (job.kind === 'upload' && job.total > job.loaded) parts.push(ZF.duration((job.total - job.loaded) / job.speed) + ' left');
+      if (job.kind === 'upload' && job.total > job.loaded) parts.push(T('{0} left', ZF.duration((job.total - job.loaded) / job.speed)));
     }
     return parts;
   }
@@ -686,14 +688,14 @@
     }
     if (!job.isFinished()) {
       if (job.canPause && job.state === 'active') {
-        btn(st === 'paused' ? 'play' : 'pause', st === 'paused' ? 'Resume' : 'Pause', function () { togglePause(job); });
+        btn(st === 'paused' ? 'play' : 'pause', st === 'paused' ? T('Resume') : T('Pause'), function () { togglePause(job); });
       }
-      if (job.canCancel) btn('x', 'Cancel', function () { cancel(job); });
+      if (job.canCancel) btn('x', T('Cancel'), function () { cancel(job); });
     } else {
       if (job.dest && job.state !== 'cancelled') {
-        btn('folder', 'Show in Files', function () { ZF.emit('open-path', job.dest); });
+        btn('folder', T('Show in Files'), function () { ZF.emit('open-path', job.dest); });
       }
-      btn('x', 'Remove from list', function () { dismiss(job); });
+      btn('x', T('Remove from list'), function () { dismiss(job); });
     }
   };
 
@@ -746,14 +748,14 @@
   var trayDismissed = {};
   var suppressTray = false;
 
-  var collapseBtn = ZF.button({ icon: 'chevron-down', aria: 'Collapse', kind: 'ghost', size: 'sm', cls: 'tray-toggle' });
+  var collapseBtn = ZF.button({ icon: 'chevron-down', aria: T('Collapse'), kind: 'ghost', size: 'sm', cls: 'tray-toggle' });
   collapseBtn.firstChild.setAttribute('class', 'ic chevron');
   collapseBtn.addEventListener('click', function () {
     trayCollapsed = !trayCollapsed;
     renderTray();
   });
   var closeBtn = ZF.button({
-    icon: 'x', aria: 'Close', kind: 'ghost', size: 'sm',
+    icon: 'x', aria: T('Close'), kind: 'ghost', size: 'sm',
     onclick: function () {
       trayHidden = true;
       for (var i = 0; i < jobs.length; i++) trayDismissed[jobs[i].id] = true;
@@ -761,14 +763,14 @@
     }
   });
   var viewBtn = ZF.button({
-    icon: 'transfer', aria: 'Open Transfers', kind: 'ghost', size: 'sm',
+    icon: 'transfer', aria: T('Open Transfers'), kind: 'ghost', size: 'sm',
     onclick: function () { location.hash = '#/transfers'; }
   });
 
   tray.appendChild(el('div', { class: 'tray-head' }, [trayTitle, viewBtn, collapseBtn, closeBtn]));
   tray.appendChild(trayList);
   tray.setAttribute('role', 'region');
-  tray.setAttribute('aria-label', 'File operations');
+  tray.setAttribute('aria-label', T('File operations'));
 
   function showTray() {
     trayHidden = false;
@@ -781,8 +783,8 @@
     if (trayHidden || suppressTray || !visible.length) { tray.hidden = true; return; }
     tray.hidden = false;
     tray.className = 'tray' + (trayCollapsed ? ' is-collapsed' : '');
-    collapseBtn.setAttribute('aria-label', trayCollapsed ? 'Expand' : 'Collapse');
-    collapseBtn.title = trayCollapsed ? 'Expand' : 'Collapse';
+    collapseBtn.setAttribute('aria-label', trayCollapsed ? T('Expand') : T('Collapse'));
+    collapseBtn.title = trayCollapsed ? T('Expand') : T('Collapse');
 
     var active = 0, failed = 0;
     var first = null;
@@ -792,9 +794,9 @@
     }
     var title;
     if (active === 1) title = KIND[first.kind].verb + ' ' + first.title + (first.indeterminate || first.state !== 'active' ? '' : ' \u00b7 ' + Math.round(first.percent()) + '%');
-    else if (active > 1) title = active + ' operations in progress';
-    else if (failed) title = ZF.plural(failed, 'operation') + ' failed';
-    else title = 'All operations complete';
+    else if (active > 1) title = T('{0} operations in progress', active);
+    else if (failed) title = T('{0} failed', ZF.plural(failed, 'operation'));
+    else title = T('All operations complete');
     trayTitle.textContent = title;
     trayRows.sync(visible.slice().reverse());
   }

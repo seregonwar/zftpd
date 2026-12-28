@@ -2,6 +2,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
   var api = ZF.api;
   var $ = ZF.byId;
@@ -40,15 +41,14 @@
       if (key && key !== confirmPrompted) {
         confirmPrompted = key;
         ZF.confirm({
-          title: 'Already installed',
-          message: (st.title_id || st.path) +
-            ' is already installed. Replace it with this package?',
-          confirmLabel: 'Replace',
+          title: T('Already installed'),
+          message: T('{0} is already installed. Replace it with this package?', st.title_id || st.path),
+          confirmLabel: T('Replace'),
           danger: true
         }).then(function (ok) {
           if (!ok) return;
           api.pkgInstall(st.path, st.slot === 1 ? 'extended' : 'internal', true)
-            .catch(function (err) { ZF.toastError(err, 'Could not install the package'); });
+            .catch(function (err) { ZF.toastError(err, T('Could not install the package')); });
         });
       }
       dom.pkgSection.hidden = true;
@@ -67,17 +67,17 @@
     ZF.clear(dom.pkgList);
     dom.pkgList.appendChild(el('div', { class: 'xfer' }, [
       el('div', { class: 'xfer-top' }, [
-        el('div', { class: 'xfer-name', text: 'Install ' + (st.title_id || 'package') }),
+        el('div', { class: 'xfer-name', text: T('Install {0}', st.title_id || T('package')) }),
         el('span', { class: 'status status-' + (failed ? 'error' : completed ? 'done' : 'active'),
-          text: failed ? 'Failed' : (completed ? 'Completed' : 'Installing') })
+          text: failed ? T('Failed') : (completed ? T('Completed') : T('Installing')) })
       ]),
       el('div', { class: 'muted', text: st.path || '' }),
-      failed ? el('div', { class: 'xfer-error', text: st.detail || ('Installer error: ' + st.error) }) : el('div', { class: 'progress' + (completed ? ' is-done' : ''),
+      failed ? el('div', { class: 'xfer-error', text: T(st.detail) || T('Installer error: {0}', st.error) }) : el('div', { class: 'progress' + (completed ? ' is-done' : ''),
         role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
         el('span', { style: 'width:' + pct + '%' })),
       failed ? null : el('div', { class: 'xfer-meta', text: st.length
-        ? ZF.bytes(st.transferred || 0) + ' of ' + ZF.bytes(st.length) + ' \u00b7 ' + pct + '%'
-        : (st.active && st.detail ? st.detail : pct + '%') })
+        ? T('{0} of {1}', ZF.bytes(st.transferred || 0), ZF.bytes(st.length)) + ' \u00b7 ' + pct + '%'
+        : (st.active && st.detail ? T(st.detail) : pct + '%') })
     ]));
     dom.pkgSection.hidden = false;
   }
@@ -124,30 +124,30 @@
     if (!dumpSample || dumpSample.id !== st.id || done !== dumpSample.bytes)
       dumpSample = { id: st.id, bytes: done, time: now };
     var state = st.state || 'running';
-    var label = { launching: 'Launching', ready: 'Ready to download', running: 'Dumping',
-      done: 'Completed', failed: 'Failed' }[state] || state;
+    var label = { launching: T('Launching'), ready: T('Ready to download'), running: T('Dumping'),
+      done: T('Completed'), failed: T('Failed') }[state] || state;
     var barClass = 'progress' + (state === 'done' ? ' is-done' :
       state === 'failed' ? ' is-error' : !total ? ' is-indeterminate' : '');
-    var parts = [total ? ZF.bytes(done) + ' of ' + ZF.bytes(total) : 'Preparing files'];
+    var parts = [total ? T('{0} of {1}', ZF.bytes(done), ZF.bytes(total)) : T('Preparing files')];
     if (total) parts.push(Math.round(pct) + '%');
     if (speed > 0) {
       parts.push(ZF.rate(speed));
-      if (total > done) parts.push(ZF.duration((total - done) / speed) + ' left');
+      if (total > done) parts.push(T('{0} left', ZF.duration((total - done) / speed)));
     }
     ZF.clear(dom.dumpList).appendChild(el('div', { class: 'xfer' }, [
       el('div', { class: 'xfer-icon' }, ZF.icon('download')),
       el('div', { class: 'xfer-main' }, [
         el('div', { class: 'xfer-top' }, [
-          el('div', { class: 'xfer-name', text: 'Dump ' + (st.title_id || '') }),
+          el('div', { class: 'xfer-name', text: T('Dump {0}', st.title_id || '') }),
           el('span', { class: 'status status-' + (state === 'failed' ? 'error' :
             state === 'done' ? 'done' : 'active'), text: label })
         ]),
-        el('div', { class: 'xfer-sub', text: st.to_console ? 'Saving on console' : 'Sending to this PC' }),
+        el('div', { class: 'xfer-sub', text: st.to_console ? T('Saving on console') : T('Sending to this PC') }),
         el('div', { class: barClass, role: 'progressbar', 'aria-valuemin': '0',
           'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) },
           el('span', { style: 'width:' + (total ? pct : 35) + '%' })),
         el('div', { class: 'xfer-meta', text: parts.join(' \u00b7 ') }),
-        state === 'failed' ? el('div', { class: 'xfer-error', text: st.message || 'Dump failed' }) : null
+        state === 'failed' ? el('div', { class: 'xfer-error', text: T(st.message) || T('Dump failed') }) : null
       ])
     ]));
     dom.dumpSection.hidden = false;
@@ -157,7 +157,7 @@
 
   function renderDest() {
     dom.destText.textContent = dest();
-    dom.dest.title = 'Save to ' + dest() + ' \u2014 click to change';
+    dom.dest.title = T('Save to {0} \u2014 click to change', dest());
   }
 
   /* ── Form ───────────────────────────────────────────────────────────── */
@@ -178,7 +178,7 @@
   });
 
   dom.dest.addEventListener('click', function () {
-    ZF.pickFolder({ title: 'Save downloads to', start: dest(), confirmLabel: 'Use this folder' }).then(function (p) {
+    ZF.pickFolder({ title: T('Save downloads to'), start: dest(), confirmLabel: T('Use this folder') }).then(function (p) {
       if (p) { ZF.setSetting('downloadDest', p); renderDest(); }
     });
   });
@@ -186,14 +186,14 @@
   dom.form.addEventListener('submit', function (e) {
     e.preventDefault();
     var url = dom.url.value.trim();
-    if (!url) { setHint('Enter a URL.', true); dom.url.focus(); return; }
-    if (!validUrl(url)) { setHint('Enter a full HTTP, FTP or magnet link.', true); dom.url.focus(); return; }
+    if (!url) { setHint(T('Enter a URL.'), true); dom.url.focus(); return; }
+    if (!validUrl(url)) { setHint(T('Enter a full HTTP, FTP or magnet link.'), true); dom.url.focus(); return; }
     dom.start.disabled = true;
     api.downloadStart(url, dest()).then(function (res) {
-      if (res && res.ok === false) throw new Error(res.message || 'Could not start the download');
+      if (res && res.ok === false) throw new Error(T(res.message) || T('Could not start the download'));
       dom.url.value = '';
       setHint(null);
-      ZF.toast((res && res.queued ? 'Queued' : 'Download started') +
+      ZF.toast((res && res.queued ? T('Queued') : T('Download started')) +
         (res && res.name ? ': ' + res.name : ''), { type: 'success' });
       refresh();
     }, function (err) {
@@ -212,7 +212,7 @@
     return 'active';
   }
 
-  var LABEL = { active: 'Downloading', queued: 'Queued', paused: 'Paused', done: 'Done', error: 'Failed', cancelled: 'Cancelled' };
+  var LABEL = { active: T('Downloading'), queued: T('Queued'), paused: T('Paused'), done: T('Done'), error: T('Failed'), cancelled: T('Cancelled') };
 
   function DlRow(d) {
     this.id = d.id;
@@ -241,14 +241,14 @@
     var total = d.total_size || 0;
     var got = d.downloaded || 0;
     var pct = total > 0 ? ZF.percent(got, total) : (d.progress || 0);
-    this.name.textContent = d.name || 'Download';
+    this.name.textContent = d.name || T('Download');
     this.name.title = d.name || '';
     this.status.className = 'status status-' + st;
     this.status.textContent = LABEL[st];
     this.sub.textContent = d.url || '';
     this.sub.title = d.url || '';
     var path = d.dst ? d.dst.replace(/\/$/, '') + '/' + (d.name || '') : '';
-    this.destination.textContent = path ? 'Save to ' + path : '';
+    this.destination.textContent = path ? T('Save to {0}', path) : '';
     this.destination.title = path;
     this.destination.hidden = !path;
 
@@ -264,13 +264,13 @@
 
     var parts = [];
     if (st === 'queued') {
-      parts.push(d.queue_position > 1 ? 'Waiting \u00b7 position ' + d.queue_position : 'Next in queue');
-      if (got) parts.push(ZF.bytes(got) + ' already saved');
+      parts.push(d.queue_position > 1 ? T('Waiting \u00b7 position {0}', d.queue_position) : T('Next in queue'));
+      if (got) parts.push(T('{0} already saved', ZF.bytes(got)));
     } else if (st === 'active' || st === 'paused') {
-      parts.push(total ? ZF.bytes(got) + ' of ' + ZF.bytes(total) : (got ? ZF.bytes(got) : 'Connecting\u2026'));
+      parts.push(total ? T('{0} of {1}', ZF.bytes(got), ZF.bytes(total)) : (got ? ZF.bytes(got) : T('Connecting\u2026')));
       if (st === 'active' && d.speed > 0) {
         parts.push(ZF.rate(d.speed));
-        if (total > got) parts.push(ZF.duration((total - got) / d.speed) + ' left');
+        if (total > got) parts.push(T('{0} left', ZF.duration((total - got) / d.speed)));
       }
     } else if (st === 'done') {
       parts.push(ZF.bytes(total || got));
@@ -278,7 +278,7 @@
     ZF.clear(this.meta);
     for (var i = 0; i < parts.length; i++) this.meta.appendChild(el('span', { text: parts[i] }));
     this.meta.hidden = !parts.length;
-    this.err.textContent = st === 'error' ? d.error : '';
+    this.err.textContent = st === 'error' ? T(d.error) : '';
     this.err.hidden = st !== 'error';
 
     var actionKey = st + '|' + (d.dst || '') + '|' + (d.name || '');
@@ -291,18 +291,18 @@
         self.actions.appendChild(ZF.button({ icon: icon, aria: label, title: label, kind: 'ghost', size: 'sm', onclick: fn }));
       };
       if (st === 'active' || st === 'paused' || st === 'queued') {
-        add(st === 'paused' ? 'play' : 'pause', st === 'paused' ? 'Resume' : 'Pause', function () { act(api.downloadPause, id); });
+        add(st === 'paused' ? 'play' : 'pause', st === 'paused' ? T('Resume') : T('Pause'), function () { act(api.downloadPause, id); });
       } else if (st === 'error') {
-        add('play', 'Retry download', function () { act(api.downloadRetry, id); });
+        add('play', T('Retry download'), function () { act(api.downloadRetry, id); });
       }
       if (st !== 'done') {
-        add('refresh', 'Start over from zero', function () { deleteDownload(d, true); });
+        add('refresh', T('Start over from zero'), function () { deleteDownload(d, true); });
       } else if (d.dst && d.name) {
-        add('folder', 'Show in Files', function () {
+        add('folder', T('Show in Files'), function () {
           ZF.files.reveal(ZF.path.join(d.dst, d.name));
         });
       }
-      add('trash', st === 'done' ? 'Remove from list' : 'Delete download and partial file',
+      add('trash', st === 'done' ? T('Remove from list') : T('Delete download and partial file'),
         function () { deleteDownload(d, false); });
     }
   };
@@ -312,7 +312,7 @@
       var items = (res && res.downloads) || [];
       for (var i = 0; i < items.length; i++) {
         if (items[i].id === id) {
-          if (attempts <= 0) throw new Error('Deletion is still in progress. Try again shortly.');
+          if (attempts <= 0) throw new Error(T('Deletion is still in progress. Try again shortly.'));
           return new Promise(function (resolve) { setTimeout(resolve, 500); })
             .then(function () { return waitUntilRemoved(id, attempts - 1); });
         }
@@ -326,10 +326,11 @@
     var question = complete
       ? Promise.resolve(true)
       : ZF.confirm({
-          title: restart ? 'Start download from zero?' : 'Delete unfinished download?',
-          message: 'This removes the saved partial file for ' + (d.name || 'this download') +
-            (restart ? ' and starts the same link again from zero.' : '. You can then start it again from zero.'),
-          confirmLabel: restart ? 'Start over' : 'Delete download',
+          title: restart ? T('Start download from zero?') : T('Delete unfinished download?'),
+          message: restart
+            ? T('This removes the saved partial file for {0} and starts the same link again from zero.', d.name || T('this download'))
+            : T('This removes the saved partial file for {0}. You can then start it again from zero.', d.name || T('this download')),
+          confirmLabel: restart ? T('Start over') : T('Delete download'),
           danger: true
         });
     question.then(function (confirmed) {
@@ -337,13 +338,13 @@
       pendingDeletes[d.id] = true;
       return api.downloadDelete(d.id).then(function () {
         if (!restart) {
-          ZF.toast(complete ? 'Removed from list' : 'Partial download deleted', { type: 'success' });
+          ZF.toast(complete ? T('Removed from list') : T('Partial download deleted'), { type: 'success' });
           return refresh();
         }
         return waitUntilRemoved(d.id, 120).then(function () {
           return api.downloadStart(d.url, d.dst);
         }).then(function () {
-          ZF.toast('Download restarted from zero: ' + (d.name || 'file'), { type: 'success' });
+          ZF.toast(T('Download restarted from zero: {0}', d.name || T('file')), { type: 'success' });
           return refresh();
         });
       }).then(function () {
@@ -365,7 +366,7 @@
 
     var active = 0;
     for (var a = 0; a < list.length; a++) { var s = stateOf(list[a]); if (s === 'active' || s === 'paused' || s === 'queued') active++; }
-    dom.count.textContent = list.length ? (active ? active + ' unfinished' : ZF.plural(list.length, 'download')) : '';
+    dom.count.textContent = list.length ? (active ? T('{0} unfinished', active) : ZF.plural(list.length, 'download')) : '';
 
     var seen = {};
     var prev = null;
@@ -386,7 +387,7 @@
     }
     var empty = ZF.$('.empty-inline', dom.list);
     if (!list.length) {
-      var msg = loadError ? 'Could not load server downloads: ' + loadError : (loaded ? 'No downloads yet. Paste a link above to download a file directly to the console.' : 'Loading\u2026');
+      var msg = loadError ? T('Could not load server downloads: {0}', loadError) : (loaded ? T('No downloads yet. Paste a link above to download a file directly to the console.') : T('Loading\u2026'));
       if (!empty) dom.list.appendChild(el('div', { class: 'empty-inline', text: msg }));
       else empty.textContent = msg;
     } else if (empty) {
@@ -419,7 +420,7 @@
 
   function renderOrphans(scanning) {
     dom.orphanSection.hidden = !orphans.length && !scanning;
-    dom.orphanCount.textContent = scanning ? 'Scanning storage\u2026' :
+    dom.orphanCount.textContent = scanning ? T('Scanning storage\u2026') :
       ZF.plural(orphans.length, 'partial file');
     ZF.clear(dom.orphanList);
     for (var i = 0; i < orphans.length; i++) {
@@ -427,16 +428,16 @@
         var name = ZF.path.base(item.path).replace(/\.zftpd\.part$/, '');
         var folder = ZF.path.parent(item.path) || '/';
         var actions = el('div', { class: 'xfer-actions' }, [
-          ZF.button({ icon: 'folder', aria: 'Show in Files', title: 'Show in Files',
+          ZF.button({ icon: 'folder', aria: T('Show in Files'), title: T('Show in Files'),
             kind: 'ghost', size: 'sm', onclick: function () { ZF.files.reveal(item.path); } }),
-          ZF.button({ icon: 'trash', aria: 'Delete partial file', title: 'Delete partial file',
+          ZF.button({ icon: 'trash', aria: T('Delete partial file'), title: T('Delete partial file'),
             kind: 'ghost', size: 'sm', onclick: function () {
-              ZF.confirm({ title: 'Delete partial download?',
-                message: 'Delete ' + item.path + '? These saved bytes cannot be recovered.',
-                confirmLabel: 'Delete partial file', danger: true }).then(function (yes) {
+              ZF.confirm({ title: T('Delete partial download?'),
+                message: T('Delete {0}? These saved bytes cannot be recovered.', item.path),
+                confirmLabel: T('Delete partial file'), danger: true }).then(function (yes) {
                   if (!yes) return;
                   api.downloadOrphanDelete(item.path).then(function () {
-                    ZF.toast('Partial file deleted', { type: 'success' });
+                    ZF.toast(T('Partial file deleted'), { type: 'success' });
                     refreshOrphans();
                   }, ZF.toastError);
                 });
@@ -447,11 +448,11 @@
           el('div', { class: 'xfer-main' }, [
             el('div', { class: 'xfer-top' }, [
               el('div', { class: 'xfer-name', text: name }),
-              el('span', { class: 'status status-paused', text: 'Link missing' })
+              el('span', { class: 'status status-paused', text: T('Link missing') })
             ]),
             el('div', { class: 'xfer-sub', text: item.path }),
-            el('div', { class: 'xfer-meta', text: ZF.bytes(item.size) +
-              ' saved \u00b7 paste the original URL above and choose ' + folder + ' to resume' })
+            el('div', { class: 'xfer-meta', text: T('{0} saved \u00b7 paste the original URL above and choose {1} to resume',
+              ZF.bytes(item.size), folder) })
           ]), actions
         ]));
       })(orphans[i]);
@@ -482,14 +483,14 @@
 
   /* ── Session jobs ───────────────────────────────────────────────────── */
 
-  var jobList = new ZF.jobs.JobList(dom.jobsList, 'Uploads, copies, moves and extractions you start in Files appear here.');
+  var jobList = new ZF.jobs.JobList(dom.jobsList, T('Uploads, copies, moves and extractions you start in Files appear here.'));
 
   function renderJobs() {
     var all = ZF.jobs.all().slice().reverse();
     jobList.sync(all);
     var running = 0, finished = 0;
     for (var i = 0; i < all.length; i++) { if (all[i].isFinished()) finished++; else running++; }
-    dom.jobsCount.textContent = running ? running + ' running' : (all.length ? ZF.plural(all.length, 'operation') : '');
+    dom.jobsCount.textContent = running ? T('{0} running', running) : (all.length ? ZF.plural(all.length, 'operation') : '');
     dom.jobsClear.hidden = !finished;
     ZF.emit('badge');
   }
@@ -499,7 +500,7 @@
   ZF.on('reconnected', function () { refresh().then(schedule); if (visible) refreshOrphans(); });
 
   ZF.views.transfers = {
-    title: 'Transfers',
+    title: T('Transfers'),
     enter: function () {
       visible = true;
       renderDest();

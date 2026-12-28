@@ -875,7 +875,7 @@ body { display: flex; flex-direction: column; }
   background: var(--surface-2); border-radius: var(--radius);
 }
 .perm-row + .perm-row { margin-top: 8px; }
-.perm-group { flex: none; width: 58px; margin-right: 6px; font-size: 13px; font-weight: 600; }
+.perm-group { flex: 0 0 100%; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
 .perm-box { display: inline-flex; align-items: center; margin: 2px 14px 2px 0; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .perm-box .check { margin-right: 6px; }
 
@@ -1028,7 +1028,7 @@ body { display: flex; flex-direction: column; }
   .files-table col.col-type, .files-table .col-type { display: none; }
   .files-table col.col-size { width: 88px; }
   .row-menu { visibility: visible; }
-  .statusbar-sel { display: none; }
+  .statusbar-sel, .statusbar-disk .meter { display: none; }
 
   .settings-card .setting { flex-direction: column; align-items: flex-start; }
   .setting-text { margin: 0 0 12px; }
@@ -1058,7 +1058,6 @@ body { display: flex; flex-direction: column; }
 
 /* Narrow phones: label above its boxes, so the grid never overflows. */
 @media (max-width: 420px) {
-  .perm-group { flex-basis: 100%; width: auto; margin: 0 0 2px; }
   .perm-box { margin-right: 10px; }
 }
 

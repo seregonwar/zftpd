@@ -1092,6 +1092,7 @@ test: $(OUTPUT_BIN)
 else
 test: $(OUTPUT_ELF) $(TEST_BINS)
 	@echo "Running tests..."
+	@python3 tests/check_languages.py
 	@set -e; for t in $(TEST_BINS); do ./$$t; done
 endif
 

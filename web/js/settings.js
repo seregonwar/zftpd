@@ -2,6 +2,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
   var body = ZF.byId('settings-body');
 
@@ -39,6 +40,21 @@
     return box;
   }
 
+  function languageSelect() {
+    var select = el('select', { class: 'input', 'aria-label': T('Language') }, [
+      el('option', { value: '', text: T('Automatic') }), el('option', { value: 'en', text: 'English' })
+    ]);
+    for (var code in ZF.languages) {
+      if (ZF.languages.hasOwnProperty(code)) select.appendChild(el('option', { value: code, text: ZF.languages[code].name }));
+    }
+    select.value = ZF.settings.language;
+    select.addEventListener('change', function () {
+      ZF.setSetting('language', select.value);
+      location.reload();
+    });
+    return select;
+  }
+
   function toggle(key, label) {
     var input = el('input', {
       type: 'checkbox', checked: !!ZF.settings[key], 'aria-label': label,
@@ -48,12 +64,12 @@
   }
 
   function pathButton(key, title) {
-    var b = el('button', { type: 'button', class: 'btn path-btn setting-path', title: 'Change folder' }, [
+    var b = el('button', { type: 'button', class: 'btn path-btn setting-path', title: T('Change folder') }, [
       ZF.icon('folder'),
       el('span', { class: 'truncate', text: ZF.settings[key] || '/' })
     ]);
     b.addEventListener('click', function () {
-      ZF.pickFolder({ title: title, start: ZF.settings[key] || '/', confirmLabel: 'Use this folder' }).then(function (p) {
+      ZF.pickFolder({ title: title, start: ZF.settings[key] || '/', confirmLabel: T('Use this folder') }).then(function (p) {
         if (p) { ZF.setSetting(key, p); render(); }
       });
     });
@@ -91,11 +107,11 @@
       return r.json();
     }).then(function (j) {
       if (!j) return;
-      ZF.toast(j.message || (enable ? 'DNS filter enabled' : 'DNS filter disabled'),
+      ZF.toast(T(j.message) || (enable ? T('DNS filter enabled') : T('DNS filter disabled')),
         { type: j.ok ? 'success' : 'error' });
       loadDns();
     }).catch(function () {
-      ZF.toast('Could not reach the console', { type: 'error' });
+      ZF.toast(T('Could not reach the console'), { type: 'error' });
       loadDns();
     });
   }
@@ -103,34 +119,34 @@
   function dnsSwitch() {
     var input = el('input', {
       type: 'checkbox', checked: !!dnsState.running, disabled: !!dnsState.resolver || !dnsState.known,
-      'aria-label': 'Block Sony CDN (DNS)',
+      'aria-label': T('Block Sony CDN (DNS)'),
       onchange: function () { setDns(input.checked); }
     });
     return el('label', { class: 'switch' }, [input, el('span')]);
   }
 
   function dnsStatusText() {
-    if (!dnsState.known) return 'Checking…';
-    if (dnsState.resolver) return 'another resolver already serves this console';
-    if (!dnsState.running) return dnsState.enabled ? 'Not running — port 53 is busy or not available' : 'Disabled';
-    return dnsState.masks + ' Sony masks blackholed · ' + dnsState.exceptions + ' exceptions forwarded';
+    if (!dnsState.known) return T('Checking…');
+    if (dnsState.resolver) return T('another resolver already serves this console');
+    if (!dnsState.running) return dnsState.enabled ? T('Not running — port 53 is busy or not available') : T('Disabled');
+    return T('{0} Sony masks blackholed · {1} exceptions forwarded', dnsState.masks, dnsState.exceptions);
   }
 
   function shortcuts() {
     var list = [
-      ['Open item', 'Enter'], ['Parent folder', 'Backspace or Alt+\u2191'], ['Back / forward', 'Alt+\u2190 / Alt+\u2192'],
-      ['Move selection', '\u2191 \u2193, Home, End'], ['Extend selection', 'Shift+\u2191 \u2193, Shift+click'],
-      ['Toggle item', 'Space or Ctrl+click'], ['Select all', 'Ctrl+A'], ['Clear selection', 'Esc'],
-      ['Rename', 'F2'], ['Delete', 'Delete'], ['Copy / cut / paste', 'Ctrl+C / Ctrl+X / Ctrl+V'],
-      ['Filter this folder', '/'], ['Edit path', 'Ctrl+L'], ['Actions menu', 'Shift+F10 or right-click'],
-      ['Jump to item', 'Type its name'], ['Collapse sidebar', 'Ctrl+B']
+      [T('Open item'), 'Enter'], [T('Parent folder'), T('Backspace or Alt+\u2191')], [T('Back / forward'), 'Alt+\u2190 / Alt+\u2192'],
+      [T('Move selection'), '\u2191 \u2193, Home, End'], [T('Extend selection'), 'Shift+\u2191 \u2193, Shift+click'],
+      [T('Toggle item'), T('Space or Ctrl+click')], [T('Select all'), 'Ctrl+A'], [T('Clear selection'), 'Esc'],
+      [T('Rename'), 'F2'], [T('Delete'), 'Delete'], [T('Copy / cut / paste'), 'Ctrl+C / Ctrl+X / Ctrl+V'],
+      [T('Filter this folder'), '/'], [T('Edit path'), 'Ctrl+L'], [T('Actions menu'), T('Shift+F10 or right-click')],
+      [T('Jump to item'), T('Type its name')], [T('Collapse sidebar'), 'Ctrl+B']
     ];
     var dl = el('dl', { class: 'kv' });
     for (var i = 0; i < list.length; i++) {
       dl.appendChild(el('dt', { text: list[i][0] }));
       dl.appendChild(el('dd', null, el('span', { class: 'mono', text: list[i][1] })));
     }
-    ZF.dialog({ title: 'Keyboard shortcuts', size: 'md', content: dl, actions: [{ id: 'ok', label: 'Close', kind: 'primary', submit: true }] });
+    ZF.dialog({ title: T('Keyboard shortcuts'), size: 'md', content: dl, actions: [{ id: 'ok', label: T('Close'), kind: 'primary', submit: true }] });
   }
 
   function render() {
@@ -138,45 +154,53 @@
     var info = ZF.api.info || {};
     loadDns();
 
-    body.appendChild(section('Appearance', [
-      setting('Theme', 'System follows your device setting.', segmented('theme', [
-        { value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }
+    body.appendChild(section(T('Appearance'), [
+      setting(T('Language'), T('Automatic follows your browser. The page reloads when you change it.'), languageSelect()),
+      setting(T('Theme'), T('System follows your device setting.'), segmented('theme', [
+        { value: 'system', label: T('System') }, { value: 'light', label: T('Light') }, { value: 'dark', label: T('Dark') }
       ])),
-      setting('Density', 'Compact fits more rows in the file list.', segmented('density', [
-        { value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }
+      setting(T('Density'), T('Compact fits more rows in the file list.'), segmented('density', [
+        { value: 'comfortable', label: T('Comfortable') }, { value: 'compact', label: T('Compact') }
       ]))
     ]));
 
-    body.appendChild(section('Files', [
-      setting('Show hidden files', 'Items whose name starts with a dot.', toggle('showHidden', 'Show hidden files')),
-      setting('Show system folders', 'Console folders at the root, such as system and preinst. Changing them can make the console unusable.',
-        toggle('showProtected', 'Show system folders'), 'text-warning'),
-      setting('Start folder', 'The folder Files shows when you open zftpd.', pathButton('startPath', 'Start folder'))
+    body.appendChild(section(T('Files'), [
+      setting(T('Show hidden files'), T('Items whose name starts with a dot.'), toggle('showHidden', T('Show hidden files'))),
+      setting(T('Show system folders'), T('Console folders at the root, such as system and preinst. Changing them can make the console unusable.'),
+        toggle('showProtected', T('Show system folders')), 'text-warning'),
+      setting(T('Start folder'), T('The folder Files shows when you open zftpd.'), pathButton('startPath', T('Start folder')))
     ]));
 
-    body.appendChild(section('Downloads', [
-      setting('Save downloads to', 'Default folder for downloads started from a URL.', pathButton('downloadDest', 'Save downloads to')),
-      setting('Decrypt protected files', 'Console .self files download as the decrypted executable instead of the encrypted container. Other files are always sent untouched.',
-        toggle('decryptSelf', 'Decrypt protected files'))
+    body.appendChild(section(T('Downloads'), [
+      setting(T('Save downloads to'), T('Default folder for downloads started from a URL.'), pathButton('downloadDest', T('Save downloads to'))),
+      setting(T('Decrypt protected files'), T('Console .self files download as the decrypted executable instead of the encrypted container. Other files are always sent untouched.'),
+        toggle('decryptSelf', T('Decrypt protected files')))
     ], 'not-ps3'));
 
     var dnsRows = [
-      setting('Block Sony CDN (DNS)',
-        'Answers the Sony content-delivery names with 0.0.0.0 so the console stops downloading from them. Point this console\'s DNS server at this address to use it.',
+      setting(T('Block Sony CDN (DNS)'),
+        T('Answers the Sony content-delivery names with 0.0.0.0 so the console stops downloading from them. Point this console\'s DNS server at this address to use it.'),
         dnsSwitch()),
-      setting('Filter state', dnsStatusText(), el('span', { class: 'mono', text: dnsState.running ? 'Active' : 'Off' }))
+      setting(T('Filter state'), dnsStatusText(), el('span', { class: 'mono', text: dnsState.running ? T('Active') : T('Off') }))
     ];
-    body.appendChild(section('Network', dnsRows, 'not-ps3'));
+    body.appendChild(section(T('Network'), dnsRows, 'not-ps3'));
 
-    body.appendChild(section('About', [
+    body.appendChild(section(T('About'), [
       about(info),
-      setting('Keyboard shortcuts', 'Every shortcut available in Files.',
-        ZF.button({ label: 'Show shortcuts', size: 'sm', onclick: shortcuts })),
-      setting('Reset preferences', 'Restores the defaults on this page and removes your Places.',
+      setting(T('Keyboard shortcuts'), T('Every shortcut available in Files.'),
+        ZF.button({ label: T('Show shortcuts'), size: 'sm', onclick: shortcuts })),
+      setting(T('Reset preferences'), T('Restores the defaults on this page and removes your Places.'),
         ZF.button({
-          label: 'Reset', size: 'sm', cls: 'btn-danger-text', onclick: function () {
-            ZF.confirm({ title: 'Reset preferences?', message: 'Theme, file options, folders and Places go back to their defaults.', confirmLabel: 'Reset', danger: true })
-              .then(function (ok) { if (ok) { ZF.resetSettings(); render(); ZF.toast('Preferences reset', { type: 'success' }); } });
+          label: T('Reset'), size: 'sm', cls: 'btn-danger-text', onclick: function () {
+            ZF.confirm({ title: T('Reset preferences?'), message: T('Language, theme, file options, folders and Places go back to their defaults.'), confirmLabel: T('Reset'), danger: true })
+              .then(function (ok) {
+                if (!ok) return;
+                var translated = !!ZF.settings.language;
+                ZF.resetSettings();
+                if (translated) { location.reload(); return; }
+                render();
+                ZF.toast(T('Preferences reset'), { type: 'success' });
+              });
           }
         }))
     ]));
@@ -207,11 +231,11 @@
           el('span', { text: 'zftpd' }),
           info.version ? el('span', { class: 'about-version', text: 'v' + info.version }) : null
         ]),
-        el('div', { class: 'about-tagline', text: 'Zero-copy FTP daemon for PS4, PS5, Linux and macOS.' })
+        el('div', { class: 'about-tagline', text: T('Zero-copy FTP daemon for PS4, PS5, Linux and macOS.') })
       ]),
       el('div', { class: 'about-links' }, [
-        extLink(REPO, 'github', 'Source code'),
-        extLink(REPO + '/issues', 'issue', 'Report an issue')
+        extLink(REPO, 'github', T('Source code')),
+        extLink(REPO + '/issues', 'issue', T('Report an issue'))
       ])
     ]);
   }
@@ -238,39 +262,39 @@
 
   function credits() {
     return el('section', { class: 'section' }, [
-      el('div', { class: 'section-head' }, el('h2', { class: 'section-title', text: 'Credits' })),
+      el('div', { class: 'section-head' }, el('h2', { class: 'section-title', text: T('Credits') })),
       el('div', { class: 'card' }, [
         person({
-          photo: 'img/seregonwar.jpg', name: 'SeregonWar', role: 'Creator and maintainer',
+          photo: 'img/seregonwar.jpg', name: 'SeregonWar', role: T('Creator and maintainer'),
           links: [
-            iconLink('https://github.com/seregonwar', 'github', 'SeregonWar on GitHub'),
-            iconLink('https://x.com/SeregonWar', 'brand-x', 'SeregonWar on X'),
-            extLink(DONATE, 'heart', 'Donate')
+            iconLink('https://github.com/seregonwar', 'github', T('SeregonWar on GitHub')),
+            iconLink('https://x.com/SeregonWar', 'brand-x', T('SeregonWar on X')),
+            extLink(DONATE, 'heart', T('Donate'))
           ]
         }),
-        person({ initials: 'MC', name: 'M///Class', role: 'Tester' })
+        person({ initials: 'MC', name: 'M///Class', role: T('Tester') })
       ]),
-      el('div', { class: 'section-head section-head-sub' }, el('h3', { class: 'section-title', text: 'Acknowledgements' })),
+      el('div', { class: 'section-head section-head-sub' }, el('h3', { class: 'section-title', text: T('Acknowledgements') })),
       el('div', { class: 'card' }, [
         el('ul', { class: 'thanks' }, [
-          thanks('hippie68', 'PS4 FTP reference implementation'),
-          thanks('John T\u00f6rnblom', 'PS5 payload framework'),
-          thanks('Drakmor', 'Inspiration for the CPFR, CPTO and COPY implementation'),
-          thanks('PlayStation homebrew community', 'Testing and feedback')
+          thanks('hippie68', T('PS4 FTP reference implementation')),
+          thanks('John T\u00f6rnblom', T('PS5 payload framework')),
+          thanks('Drakmor', T('Inspiration for the CPFR, CPTO and COPY implementation')),
+          thanks('PlayStation homebrew community', T('Testing and feedback'))
         ]),
         el('div', { class: 'credits-foot' }, [
-          el('span', { text: 'Everyone who reported issues or contributed code.' }),
-          el('a', { href: REPO + '/graphs/contributors', target: '_blank', rel: 'noopener noreferrer', text: 'All contributors' })
+          el('span', { text: T('Everyone who reported issues or contributed code.') }),
+          el('a', { href: REPO + '/graphs/contributors', target: '_blank', rel: 'noopener noreferrer', text: T('All contributors') })
         ])
       ]),
-      el('p', { class: 'section-note', text: 'zftpd is released under the MIT License. \u00a9 2026 Seregon.' })
+      el('p', { class: 'section-note', text: T('zftpd is released under the MIT License. \u00a9 2026 Seregon.') })
     ]);
   }
 
   ZF.on('status', function () { if (!ZF.byId('view-settings').hidden) render(); });
 
   ZF.views.settings = {
-    title: 'Settings',
+    title: T('Settings'),
     enter: render,
     leave: function () {}
   };

@@ -2,6 +2,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
   var P = ZF.path;
   var api = ZF.api;
@@ -131,7 +132,7 @@
       loadingTimer = setTimeout(function () {
         if (my !== S.seq) return;
         ZF.clear(dom.rows);
-        showState({ icon: 'refresh', title: 'Loading\u2026' });
+        showState({ icon: 'refresh', title: T('Loading\u2026') });
       }, 180);
     }
 
@@ -277,14 +278,14 @@
     var name = esc(e.name);
     return '<tr data-i="' + i + '"' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') +
       ' aria-selected="' + (S.sel[e.name] ? 'true' : 'false') + '">' +
-      '<td class="col-check"><input type="checkbox" class="check" tabindex="-1" aria-label="Select ' + name + '"' +
+      '<td class="col-check"><input type="checkbox" class="check" tabindex="-1" aria-label="' + esc(T('Select {0}', e.name)) + '"' +
       (S.sel[e.name] ? ' checked' : '') + '></td>' +
       '<td class="col-name"><div class="fname">' + ZF.iconHtml(e.ft.icon, 'ft-' + e.ft.kind) +
       '<span class="fname-text" title="' + name + '">' + name + '</span></div></td>' +
       '<td class="col-type">' + esc(e.ft.label) + '</td>' +
       '<td class="col-size">' + sizeCell(e) + '</td>' +
       '<td class="col-actions"><button type="button" class="btn btn-ghost btn-icon btn-sm row-menu" tabindex="-1" ' +
-      'aria-label="Actions for ' + name + '" title="Actions">' + ZF.iconHtml('more') + '</button></td></tr>';
+      'aria-label="' + esc(T('Actions for {0}', e.name)) + '" title="' + esc(T('Actions')) + '">' + ZF.iconHtml('more') + '</button></td></tr>';
   }
 
   function renderRows() {
@@ -328,12 +329,12 @@
       var missing = e.status === 404;
       showState({
         icon: 'alert',
-        title: denied ? 'Access denied' : missing ? 'Folder not found' : 'This folder could not be opened',
+        title: denied ? T('Access denied') : missing ? T('Folder not found') : T('This folder could not be opened'),
         desc: e.message,
         hideHead: true,
         actions: [
-          { label: 'Try again', icon: 'refresh', onclick: function () { load(S.path); } },
-          S.path !== '/' ? { label: 'Go to parent folder', icon: 'arrow-up', kind: 'primary', onclick: function () { go(P.parent(S.path)); } } : null
+          { label: T('Try again'), icon: 'refresh', onclick: function () { load(S.path); } },
+          S.path !== '/' ? { label: T('Go to parent folder'), icon: 'arrow-up', kind: 'primary', onclick: function () { go(P.parent(S.path)); } } : null
         ].filter(Boolean)
       });
       return;
@@ -341,19 +342,19 @@
     if (S.view.length) { hideState(); return; }
     if (S.filter) {
       showState({
-        icon: 'search', title: 'No matches', hideHead: false,
-        desc: 'Nothing in this folder matches \u201c' + S.filter + '\u201d.',
-        actions: [{ label: 'Clear filter', onclick: function () { setFilter(''); dom.filter.focus(); } }]
+        icon: 'search', title: T('No matches'), hideHead: false,
+        desc: T('Nothing in this folder matches \u201c{0}\u201d.', S.filter),
+        actions: [{ label: T('Clear filter'), onclick: function () { setFilter(''); dom.filter.focus(); } }]
       });
       return;
     }
-    var hiddenNote = S.hiddenCount ? ZF.plural(S.hiddenCount, 'hidden item') + ' not shown. ' : '';
+    var hiddenNote = S.hiddenCount ? T('{0} not shown.', ZF.plural(S.hiddenCount, 'hidden item')) + ' ' : '';
     showState({
-      icon: 'folder', title: 'This folder is empty', hideHead: true,
-      desc: hiddenNote + (canWrite() ? 'Drop files here or use Upload to add content.' : ''),
+      icon: 'folder', title: T('This folder is empty'), hideHead: true,
+      desc: hiddenNote + (canWrite() ? T('Drop files here or use Upload to add content.') : ''),
       actions: canWrite() ? [
-        { label: 'Upload files', icon: 'upload', kind: 'primary', onclick: function () { dom.upFiles.click(); } },
-        { label: 'New folder', icon: 'folder-plus', onclick: newFolder }
+        { label: T('Upload files'), icon: 'upload', kind: 'primary', onclick: function () { dom.upFiles.click(); } },
+        { label: T('New folder'), icon: 'folder-plus', onclick: newFolder }
       ] : []
     });
   }
@@ -380,12 +381,12 @@
     if (S.error) {
       dom.count.textContent = '';
     } else if (S.loading && !S.entries.length) {
-      dom.count.textContent = 'Loading\u2026';
+      dom.count.textContent = T('Loading\u2026');
     } else {
       var total = S.entries.length - S.hiddenCount;
-      var txt = S.filter ? S.view.length + ' of ' + ZF.plural(total, 'item') : ZF.plural(total, 'item');
-      if (S.hiddenCount) txt += ' \u00b7 ' + S.hiddenCount + ' hidden';
-      if (!canWrite()) txt += ' \u00b7 Read-only';
+      var txt = S.filter ? T('{0} of {1}', S.view.length, ZF.plural(total, 'item')) : ZF.plural(total, 'item');
+      if (S.hiddenCount) txt += ' \u00b7 ' + T('{0} hidden', S.hiddenCount);
+      if (!canWrite()) txt += ' \u00b7 ' + T('Read-only');
       dom.count.textContent = txt;
     }
 
@@ -393,7 +394,7 @@
     if (sel.length) {
       var bytes = 0, files = 0;
       for (var i = 0; i < sel.length; i++) if (!sel[i].isDir) { bytes += sel[i].size; files++; }
-      dom.selinfo.textContent = sel.length + ' selected' + (files ? ' \u00b7 ' + ZF.bytes(bytes) : '');
+      dom.selinfo.textContent = T('{0} selected', sel.length) + (files ? ' \u00b7 ' + ZF.bytes(bytes) : '');
     } else {
       dom.selinfo.textContent = '';
     }
@@ -401,8 +402,8 @@
     ZF.clear(dom.disk);
     if (S.disk && S.disk.total) {
       var pct = ZF.percent(S.disk.total - S.disk.free, S.disk.total);
-      dom.disk.appendChild(el('span', { text: ZF.bytes(S.disk.free) + ' free of ' + ZF.bytes(S.disk.total) }));
-      var meter = el('span', { class: 'meter' + (pct > 95 ? ' is-danger' : pct > 85 ? ' is-warn' : ''), title: Math.round(pct) + '% used' },
+      dom.disk.appendChild(el('span', { text: T('{0} free of {1}', ZF.bytes(S.disk.free), ZF.bytes(S.disk.total)) }));
+      var meter = el('span', { class: 'meter' + (pct > 95 ? ' is-danger' : pct > 85 ? ' is-warn' : ''), title: T('{0}% used', Math.round(pct)) },
         el('span', { style: 'width:' + pct.toFixed(1) + '%' }));
       dom.disk.appendChild(meter);
     }
@@ -443,39 +444,39 @@
     var sel = selectedEntries();
     var write = canWrite();
     if (S.error) {
-      bar.appendChild(el('span', { class: 'sel-summary', text: 'Folder unavailable' }));
+      bar.appendChild(el('span', { class: 'sel-summary', text: T('Folder unavailable') }));
       return;
     }
 
     if (!sel.length) {
       if (write) {
-        var upBtn = cmd({ icon: 'upload', label: 'Upload', primary: true });
+        var upBtn = cmd({ icon: 'upload', label: T('Upload'), primary: true });
         upBtn.appendChild(ZF.icon('chevron-down'));
         upBtn.setAttribute('aria-haspopup', 'menu');
         upBtn.addEventListener('click', function () {
           ZF.menu([
-            { label: 'Upload files', icon: 'file', onclick: function () { dom.upFiles.click(); } },
-            { label: 'Upload folder', icon: 'folder', onclick: function () { dom.upFolder.click(); } }
+            { label: T('Upload files'), icon: 'file', onclick: function () { dom.upFiles.click(); } },
+            { label: T('Upload folder'), icon: 'folder', onclick: function () { dom.upFolder.click(); } }
           ], upBtn, { alignLeft: true });
         });
         bar.appendChild(upBtn);
-        bar.appendChild(cmd({ icon: 'folder-plus', label: 'New folder', collapse: true, onclick: newFolder }));
-        bar.appendChild(cmd({ icon: 'file-plus', label: 'New file', collapse: true, onclick: newFile }));
+        bar.appendChild(cmd({ icon: 'folder-plus', label: T('New folder'), collapse: true, onclick: newFolder }));
+        bar.appendChild(cmd({ icon: 'file-plus', label: T('New file'), collapse: true, onclick: newFile }));
         if (S.clip) {
           bar.appendChild(el('span', { class: 'cmd-sep' }));
           bar.appendChild(cmd({
             icon: S.clip.mode === 'cut' ? 'move' : 'copy',
-            label: 'Paste ' + ZF.plural(S.clip.paths.length, 'item'),
-            title: (S.clip.mode === 'cut' ? 'Move' : 'Copy') + ' here (Ctrl+V)',
+            label: T('Paste {0}', ZF.plural(S.clip.paths.length, 'item')),
+            title: S.clip.mode === 'cut' ? T('Move here (Ctrl+V)') : T('Copy here (Ctrl+V)'),
             onclick: paste
           }));
-          bar.appendChild(cmd({ icon: 'x', aria: 'Clear clipboard', title: 'Clear clipboard', kind: 'ghost', onclick: clearClip }));
+          bar.appendChild(cmd({ icon: 'x', aria: T('Clear clipboard'), title: T('Clear clipboard'), kind: 'ghost', onclick: clearClip }));
         }
       } else {
-        bar.appendChild(el('span', { class: 'sel-summary', text: 'Read-only: this build does not allow changes from the browser.' }));
+        bar.appendChild(el('span', { class: 'sel-summary', text: T('Read-only: this build does not allow changes from the browser.') }));
       }
       bar.appendChild(el('span', { class: 'spacer' }));
-      bar.appendChild(cmd({ icon: 'refresh', title: 'Refresh', aria: 'Refresh', kind: 'ghost', onclick: function () { reload(false); } }));
+      bar.appendChild(cmd({ icon: 'refresh', title: T('Refresh'), aria: T('Refresh'), kind: 'ghost', onclick: function () { reload(false); } }));
       return;
     }
 
@@ -483,41 +484,41 @@
     var allFiles = true;
     for (var i = 0; i < sel.length; i++) if (sel[i].isDir) allFiles = false;
 
-    bar.appendChild(cmd({ icon: 'x', title: 'Clear selection (Esc)', aria: 'Clear selection', kind: 'ghost', onclick: clearSelection }));
+    bar.appendChild(cmd({ icon: 'x', title: T('Clear selection (Esc)'), aria: T('Clear selection'), kind: 'ghost', onclick: clearSelection }));
     var summary = el('span', { class: 'sel-summary' });
-    summary.appendChild(el('strong', { text: String(sel.length) }));
-    summary.appendChild(document.createTextNode(' selected'));
+    var words = T('{0} selected').split('{0}');
+    ZF.append(summary, [words[0], el('strong', { text: String(sel.length) }), words[1]]);
     bar.appendChild(summary);
     bar.appendChild(el('span', { class: 'cmd-sep' }));
 
     if (one && one.isDir) {
-      bar.appendChild(cmd({ icon: 'folder', label: 'Open', onclick: function () { openEntry(one); } }));
+      bar.appendChild(cmd({ icon: 'folder', label: T('Open'), onclick: function () { openEntry(one); } }));
     }
     bar.appendChild(cmd({
-      icon: 'download', label: 'Download', collapse: true, disabled: !allFiles,
-      title: allFiles ? 'Download' : 'Folders cannot be downloaded from the browser. Use FTP instead.',
+      icon: 'download', label: T('Download'), collapse: true, disabled: !allFiles,
+      title: allFiles ? T('Download') : T('Folders cannot be downloaded from the browser. Use FTP instead.'),
       onclick: function () { download(sel); }
     }));
     bar.appendChild(cmd({
       icon: 'archive', label: 'ZIP', collapse: true,
-      title: 'Download the selection as a ZIP archive (folders included)',
+      title: T('Download the selection as a ZIP archive (folders included)'),
       onclick: function () { downloadZip(sel); }
     }));
     if (write) {
-      if (one) bar.appendChild(cmd({ icon: 'pencil', label: 'Rename', collapse: true, title: 'Rename (F2)', onclick: function () { rename(one); } }));
-      if (one) bar.appendChild(cmd({ icon: 'shield', label: 'Permissions', collapse: true, title: 'Permissions', onclick: function () { permissions(one); } }));
-      bar.appendChild(cmd({ icon: 'copy', label: 'Copy to\u2026', collapse: true, onclick: function () { transferTo('copy', sel); } }));
-      bar.appendChild(cmd({ icon: 'move', label: 'Move to\u2026', collapse: true, onclick: function () { transferTo('move', sel); } }));
+      if (one) bar.appendChild(cmd({ icon: 'pencil', label: T('Rename'), collapse: true, title: T('Rename (F2)'), onclick: function () { rename(one); } }));
+      if (one) bar.appendChild(cmd({ icon: 'shield', label: T('Permissions'), collapse: true, title: T('Permissions'), onclick: function () { permissions(one); } }));
+      bar.appendChild(cmd({ icon: 'copy', label: T('Copy to\u2026'), collapse: true, onclick: function () { transferTo('copy', sel); } }));
+      bar.appendChild(cmd({ icon: 'move', label: T('Move to\u2026'), collapse: true, onclick: function () { transferTo('move', sel); } }));
       if (one && !one.isDir && ZF.isArchive(one.name)) {
-        var ex = cmd({ icon: 'archive', label: 'Extract', collapse: true });
+        var ex = cmd({ icon: 'archive', label: T('Extract'), collapse: true });
         ex.addEventListener('click', function () { ZF.menu(extractItems(one), ex, { alignLeft: true }); });
         bar.appendChild(ex);
       }
-      bar.appendChild(cmd({ icon: 'trash', label: 'Delete', collapse: true, cls: 'btn-danger-text', title: 'Delete (Del)', onclick: function () { remove(sel); } }));
+      bar.appendChild(cmd({ icon: 'trash', label: T('Delete'), collapse: true, cls: 'btn-danger-text', title: T('Delete (Del)'), onclick: function () { remove(sel); } }));
     }
     bar.appendChild(el('span', { class: 'spacer' }));
-    if (one) bar.appendChild(cmd({ icon: 'info', title: 'Details', aria: 'Details', kind: 'ghost', onclick: function () { details(one); } }));
-    var more = cmd({ icon: 'more', title: 'More actions', aria: 'More actions', kind: 'ghost' });
+    if (one) bar.appendChild(cmd({ icon: 'info', title: T('Details'), aria: T('Details'), kind: 'ghost', onclick: function () { details(one); } }));
+    var more = cmd({ icon: 'more', title: T('More actions'), aria: T('More actions'), kind: 'ghost' });
     more.addEventListener('click', function () { ZF.menu(itemMenu(sel, true), more); });
     bar.appendChild(more);
   }
@@ -592,14 +593,14 @@
     for (var i = 0; i < entries.length; i++) paths.push(entryPath(entries[i]));
     var name = (entries.length === 1 ? entries[0].name : 'zftpd-selection') + '.zip';
 
-    ZF.toast('Preparing ' + ZF.plural(entries.length, 'item') + ' for ' + name, { type: 'success' });
+    ZF.toast(T('Preparing {0} for {1}', ZF.plural(entries.length, 'item'), name), { type: 'success' });
     api.prepareZip(paths, name).then(function (res) {
       if (!res || res.ok === false || !res.id) {
-        throw new Error((res && res.message) || 'Could not prepare the archive');
+        throw new Error(T(res && res.message) || T('Could not prepare the archive'));
       }
       ZF.triggerDownload(api.zipDownloadUrl(res.id), name);
     }, function (e) {
-      ZF.toastError(e, 'ZIP failed');
+      ZF.toastError(e, T('ZIP failed'));
     });
   }
 
@@ -616,12 +617,12 @@
         return;
       }
       ZF.confirm({
-        title: 'Download the original?',
-        message: e.name + ' is a SELF container whose payload cannot be decrypted.',
-        note: res.reason || 'The daemon did not report a reason.',
+        title: T('Download the original?'),
+        message: T('{0} is a SELF container whose payload cannot be decrypted.', e.name),
+        note: T(res.reason) || T('The daemon did not report a reason.'),
         noteKind: 'warning',
-        confirmLabel: 'Download original',
-        cancelLabel: 'Cancel'
+        confirmLabel: T('Download original'),
+        cancelLabel: T('Cancel')
       }).then(function (ok) {
         if (ok) ZF.triggerDownload(api.fileUrl(path, false), e.name);
       });
@@ -642,13 +643,13 @@
         setTimeout(function () { ZF.triggerDownload(api.fileUrl(entryPath(e)), e.name); }, delay);
       })(files[i], i * 600);
     }
-    if (files.length > 1) ZF.toast('Downloading ' + files.length + ' files. Your browser may ask to allow multiple downloads.');
+    if (files.length > 1) ZF.toast(T('Downloading {0} files. Your browser may ask to allow multiple downloads.', files.length));
   }
 
   function newFolder() {
     var dir = S.path;
     ZF.prompt({
-      title: 'New folder', label: 'Name', value: 'New folder', confirmLabel: 'Create',
+      title: T('New folder'), label: T('Name'), value: T('New folder'), confirmLabel: T('Create'),
       validate: function (v) { return ZF.validateName(v, existingNames()); },
       submit: function (v) { return api.mkdir(dir, v); }
     }).then(function (name) {
@@ -659,8 +660,8 @@
   function newFile() {
     var dir = S.path;
     ZF.prompt({
-      title: 'New file', label: 'Name', value: 'untitled.txt', confirmLabel: 'Create', selectBase: true,
-      hint: 'Creates an empty file.',
+      title: T('New file'), label: T('Name'), value: T('untitled') + '.txt', confirmLabel: T('Create'), selectBase: true,
+      hint: T('Creates an empty file.'),
       validate: function (v) { return ZF.validateName(v, existingNames()); },
       submit: function (v) { return api.createFile(dir, v); }
     }).then(function (name) {
@@ -672,7 +673,7 @@
     var dir = S.path;
     var names = existingNames();
     ZF.prompt({
-      title: 'Rename', label: 'New name', value: e.name, confirmLabel: 'Rename', selectBase: !e.isDir,
+      title: T('Rename'), label: T('New name'), value: e.name, confirmLabel: T('Rename'), selectBase: !e.isDir,
       validate: function (v) {
         if (v === e.name) return null;
         return ZF.validateName(v, names, e.name);
@@ -722,11 +723,11 @@
     }
 
     var groups = [
-      { label: 'Owner', values: [256, 128, 64] },
-      { label: 'Group', values: [32, 16, 8] },
-      { label: 'Others', values: [4, 2, 1] }
+      { label: T('Owner'), values: [256, 128, 64] },
+      { label: T('Group'), values: [32, 16, 8] },
+      { label: T('Others'), values: [4, 2, 1] }
     ];
-    var names = ['Read', 'Write', 'Execute'];
+    var names = [T('Read'), T('Write'), T('Execute')];
     var grid = el('div', { class: 'perm-grid' });
 
     for (var g = 0; g < groups.length; g++) {
@@ -757,19 +758,19 @@
       el('div', { class: 'perm-readout' }, [octal, symbolic]),
       grid,
       known ? null : el('div', { class: 'note' }, [ZF.icon('info'), el('span', {
-        text: 'This daemon did not report the current permissions: the boxes show the default for a ' +
-          (e.isDir ? 'folder (755).' : 'file (644).')
+        text: e.isDir ? T('This daemon did not report the current permissions: the boxes show the default for a folder (755).')
+          : T('This daemon did not report the current permissions: the boxes show the default for a file (644).')
       })]),
-      e.isDir ? el('div', { class: 'field-hint', text: 'This changes the folder itself. Items inside it keep their own permissions.' }) : null
+      e.isDir ? el('div', { class: 'field-hint', text: T('This changes the folder itself. Items inside it keep their own permissions.') }) : null
     ]);
     update();
 
     ZF.dialog({
-      title: 'Permissions',
+      title: T('Permissions'),
       content: content,
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'apply', label: 'Apply', kind: 'primary', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'apply', label: T('Apply'), kind: 'primary', submit: true }
       ],
       onOpen: function () { boxes[0].focus(); },
       onAction: function (id) {
@@ -778,14 +779,14 @@
         return api.chmod(path, mode).then(function (res) {
           var effective = (res && res.mode) ? String(res.mode) : mode;
           if (res && res.supported === false) {
-            ZF.toast('This filesystem ignored the permission change. Effective mode: ' + effective, { type: 'warning' });
+            ZF.toast(T('This filesystem ignored the permission change. Effective mode: {0}', effective), { type: 'warning' });
           } else {
-            ZF.toast('Permissions changed to ' + effective, { type: 'success' });
+            ZF.toast(T('Permissions changed to {0}', effective), { type: 'success' });
           }
           if (dir === S.path) load(dir, { silent: true });
           return true;
         }, function (err) {
-          ZF.toastError(err, 'Could not change permissions');
+          ZF.toastError(err, T('Could not change permissions'));
           return false;
         });
       }
@@ -798,29 +799,30 @@
     var dirs = 0;
     for (var i = 0; i < entries.length; i++) if (entries[i].isDir) dirs++;
     var title = entries.length === 1
-      ? 'Delete \u201c' + entries[0].name + '\u201d?'
-      : 'Delete ' + entries.length + ' items?';
+      ? T('Delete \u201c{0}\u201d?', entries[0].name)
+      : T('Delete {0} items?', entries.length);
     var names = entries.map(function (e) { return e.name + (e.isDir ? '/' : ''); });
     var failures = [];
 
     ZF.dialog({
       title: title,
       content: el('div', null, [
-        el('p', { text: 'This permanently deletes ' + (entries.length === 1 ? 'the item' : 'these items') + ' from ' + dir + '. It cannot be undone.' }),
+        el('p', { text: entries.length === 1 ? T('This permanently deletes the item from {0}. It cannot be undone.', dir)
+          : T('This permanently deletes these items from {0}. It cannot be undone.', dir) }),
         entries.length > 1 ? el('ul', { class: 'name-list' }, names.slice(0, 8).map(function (n) { return el('li', { text: n }); })
-          .concat(names.length > 8 ? [el('li', { class: 'subtle', text: 'and ' + (names.length - 8) + ' more' })] : [])) : null,
+          .concat(names.length > 8 ? [el('li', { class: 'subtle', text: T('and {0} more', names.length - 8) })] : [])) : null,
         dirs ? el('div', { class: 'note note-warning' }, [ZF.icon('alert'), el('span', {
-          text: dirs === 1 && entries.length === 1 ? 'The folder and everything inside it will be deleted.' : 'Folders are deleted together with everything inside them.'
+          text: dirs === 1 && entries.length === 1 ? T('The folder and everything inside it will be deleted.') : T('Folders are deleted together with everything inside them.')
         })]) : null
       ]),
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'delete', label: 'Delete', kind: 'danger', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'delete', label: T('Delete'), kind: 'danger', submit: true }
       ],
       onOpen: function (d) { d.buttons.cancel.focus(); },
       onAction: function (id, d) {
         if (id !== 'delete') return true;
-        d.buttons['delete'].textContent = 'Deleting\u2026';
+        d.buttons['delete'].textContent = T('Deleting\u2026');
         function next(i) {
           if (i >= entries.length) return Promise.resolve();
           var e = entries[i];
@@ -835,9 +837,9 @@
       if (id !== 'delete') return;
       var removed = entries.length - failures.length;
       if (failures.length) {
-        ZF.toast(failures.length === 1 ? 'Could not delete ' + failures[0] : failures.length + ' items could not be deleted. ' + failures[0], { type: 'error' });
+        ZF.toast(failures.length === 1 ? T('Could not delete {0}', failures[0]) : T('{0} items could not be deleted. {1}', failures.length, failures[0]), { type: 'error' });
       } else {
-        ZF.toast(removed === 1 ? 'Deleted \u201c' + entries[0].name + '\u201d' : 'Deleted ' + removed + ' items', { type: 'success' });
+        ZF.toast(removed === 1 ? T('Deleted \u201c{0}\u201d', entries[0].name) : T('Deleted {0} items', removed), { type: 'success' });
       }
       for (var k = 0; k < entries.length; k++) ZF.emit('path-removed', P.join(dir, entries[k].name));
       if (dir === S.path) {
@@ -850,9 +852,11 @@
   function transferTo(mode, entries) {
     var srcs = entries.map(entryPath);
     ZF.pickFolder({
-      title: (mode === 'move' ? 'Move ' : 'Copy ') + (entries.length === 1 ? '\u201c' + entries[0].name + '\u201d' : entries.length + ' items'),
+      title: entries.length === 1
+        ? (mode === 'move' ? T('Move \u201c{0}\u201d', entries[0].name) : T('Copy \u201c{0}\u201d', entries[0].name))
+        : (mode === 'move' ? T('Move {0} items', entries.length) : T('Copy {0} items', entries.length)),
       start: S.path,
-      confirmLabel: mode === 'move' ? 'Move here' : 'Copy here',
+      confirmLabel: mode === 'move' ? T('Move here') : T('Copy here'),
       check: function (dest) { return ZF.jobs.transferBlocker(srcs, dest, mode); }
     }).then(function (dest) {
       if (!dest) return;
@@ -865,7 +869,9 @@
   function setClip(mode, entries) {
     S.clip = { mode: mode, from: S.path, names: entries.map(function (e) { return e.name; }), paths: entries.map(entryPath) };
     paintSelection();
-    ZF.toast((mode === 'cut' ? 'Ready to move ' : 'Copied ') + ZF.plural(entries.length, 'item') + '. Open a folder and press Paste.', { timeout: 3000 });
+    ZF.toast(mode === 'cut'
+      ? T('Ready to move {0}. Open a folder and press Paste.', ZF.plural(entries.length, 'item'))
+      : T('Copied {0}. Open a folder and press Paste.', ZF.plural(entries.length, 'item')), { timeout: 3000 });
   }
 
   function clearClip() {
@@ -884,12 +890,12 @@
   function extractItems(e) {
     var archive = entryPath(e);
     var dir = S.path;
-    var base = e.name.replace(/\.(tar\.(gz|bz2|xz|zst)|[^.]+)$/i, '') || 'extracted';
+    var base = e.name.replace(/\.(tar\.(gz|bz2|xz|zst)|[^.]+)$/i, '') || T('extracted');
     return [
-      { label: 'Extract to \u201c' + base + '/\u201d', icon: 'folder-plus', onclick: function () { ZF.jobs.extract(archive, dir, base); } },
-      { label: 'Extract here', icon: 'archive', onclick: function () { ZF.jobs.extract(archive, dir); } },
-      { label: 'Extract to\u2026', icon: 'folder', onclick: function () {
-        ZF.pickFolder({ title: 'Extract \u201c' + e.name + '\u201d', start: dir, confirmLabel: 'Extract here' }).then(function (dest) {
+      { label: T('Extract to \u201c{0}/\u201d', base), icon: 'folder-plus', onclick: function () { ZF.jobs.extract(archive, dir, base); } },
+      { label: T('Extract here'), icon: 'archive', onclick: function () { ZF.jobs.extract(archive, dir); } },
+      { label: T('Extract to\u2026'), icon: 'folder', onclick: function () {
+        ZF.pickFolder({ title: T('Extract \u201c{0}\u201d', e.name), start: dir, confirmLabel: T('Extract here') }).then(function (dest) {
           if (dest) ZF.jobs.extract(archive, dest);
         });
       } }
@@ -899,9 +905,9 @@
   function copyPaths(entries) {
     var text = entries.map(entryPath).join('\n');
     ZF.copyText(text).then(function () {
-      ZF.toast(entries.length === 1 ? 'Path copied' : entries.length + ' paths copied', { type: 'success', timeout: 2000 });
+      ZF.toast(entries.length === 1 ? T('Path copied') : T('{0} paths copied', entries.length), { type: 'success', timeout: 2000 });
     }, function () {
-      ZF.prompt({ title: 'Copy path', label: 'Path', value: text, confirmLabel: 'Done' });
+      ZF.prompt({ title: T('Copy path'), label: T('Path'), value: text, confirmLabel: T('Done') });
     });
   }
 
@@ -912,7 +918,7 @@
     var i = list.indexOf(path);
     if (i >= 0) list.splice(i, 1); else list.push(path);
     ZF.setSetting('bookmarks', list);
-    ZF.toast(i >= 0 ? 'Removed from Places' : 'Added to Places', { type: 'success', timeout: 2000 });
+    ZF.toast(i >= 0 ? T('Removed from Places') : T('Added to Places'), { type: 'success', timeout: 2000 });
   }
 
   /**
@@ -927,35 +933,34 @@
 
     function run(dest, overwrite) {
       api.pkgInstall(path, dest, overwrite).then(function () {
-        ZF.toast('Installing ' + one.name +
-          (dest === 'extended' ? ' to extended storage' : ' to internal storage') + '\u2026',
+        ZF.toast(dest === 'extended' ? T('Installing {0} to extended storage\u2026', one.name)
+          : T('Installing {0} to internal storage\u2026', one.name),
           { type: 'success' });
       }).catch(function (err) {
         var data = err && err.data;
         if (data && data.error === 'already_installed') {
           ZF.confirm({
-            title: 'Already installed',
-            message: (data.title_id || one.name) +
-              ' is already installed on this console. Replace it with this package?',
-            confirmLabel: 'Replace',
+            title: T('Already installed'),
+            message: T('{0} is already installed. Replace it with this package?', data.title_id || one.name),
+            confirmLabel: T('Replace'),
             danger: true
           }).then(function (ok) { if (ok) run(dest, true); });
           return;
         }
-        ZF.toastError(err, 'Could not install ' + one.name);
+        ZF.toastError(err, T('Could not install {0}', one.name));
       });
     }
 
     ZF.dialog({
-      title: 'Install package',
+      title: T('Install package'),
       content: el('div', null, [
-        el('p', { text: one.name + ' will be installed from ' + path + '.' }),
-        el('p', { class: 'subtle', text: 'Choose where it should be installed.' })
+        el('p', { text: T('{0} will be installed from {1}.', one.name, path) }),
+        el('p', { class: 'subtle', text: T('Choose where it should be installed.') })
       ]),
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'internal', label: 'Internal storage', kind: 'primary', submit: true },
-        { id: 'extended', label: 'Extended storage', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'internal', label: T('Internal storage'), kind: 'primary', submit: true },
+        { id: 'extended', label: T('Extended storage'), submit: true }
       ],
       onAction: function (id) {
         if (id === 'internal') { run('internal', false); return true; }
@@ -974,45 +979,45 @@
     var items = [];
 
     if (!overflow) {
-      if (one) items.push({ label: one.isDir ? 'Open' : 'Open details', icon: one.isDir ? 'folder' : 'eye', hint: 'Enter', onclick: function () { openEntry(one); } });
-      if (allFiles) items.push({ label: 'Download', icon: 'download', onclick: function () { download(sel); } });
-      items.push({ label: 'Download as ZIP', icon: 'archive', onclick: function () { downloadZip(sel); } });
+      if (one) items.push({ label: one.isDir ? T('Open') : T('Open details'), icon: one.isDir ? 'folder' : 'eye', hint: 'Enter', onclick: function () { openEntry(one); } });
+      if (allFiles) items.push({ label: T('Download'), icon: 'download', onclick: function () { download(sel); } });
+      items.push({ label: T('Download as ZIP'), icon: 'archive', onclick: function () { downloadZip(sel); } });
       if (write && one && !one.isDir && ZF.isArchive(one.name)) {
         items.push('-');
         items = items.concat(extractItems(one));
       }
       if (write && one && !one.isDir && ZF.features.pkgInstall && /\.(pkg|fpkg|ffpkg)$/i.test(one.name)) {
         items.push('-');
-        items.push({ label: 'Install package', icon: 'package', onclick: function () { installPackage(one); } });
+        items.push({ label: T('Install package'), icon: 'package', onclick: function () { installPackage(one); } });
       }
       items.push('-');
       if (write) {
-        items.push({ label: 'Copy to\u2026', icon: 'copy', onclick: function () { transferTo('copy', sel); } });
-        items.push({ label: 'Move to\u2026', icon: 'move', onclick: function () { transferTo('move', sel); } });
-        if (one) items.push({ label: 'Rename', icon: 'pencil', hint: 'F2', onclick: function () { rename(one); } });
-        if (one) items.push({ label: 'Permissions\u2026', icon: 'shield', onclick: function () { permissions(one); } });
+        items.push({ label: T('Copy to\u2026'), icon: 'copy', onclick: function () { transferTo('copy', sel); } });
+        items.push({ label: T('Move to\u2026'), icon: 'move', onclick: function () { transferTo('move', sel); } });
+        if (one) items.push({ label: T('Rename'), icon: 'pencil', hint: 'F2', onclick: function () { rename(one); } });
+        if (one) items.push({ label: T('Permissions\u2026'), icon: 'shield', onclick: function () { permissions(one); } });
         items.push('-');
       }
     }
     if (write) {
-      items.push({ label: 'Cut', icon: 'move', hint: 'Ctrl+X', onclick: function () { setClip('cut', sel); } });
-      items.push({ label: 'Copy', icon: 'copy', hint: 'Ctrl+C', onclick: function () { setClip('copy', sel); } });
+      items.push({ label: T('Cut'), icon: 'move', hint: 'Ctrl+X', onclick: function () { setClip('cut', sel); } });
+      items.push({ label: T('Copy'), icon: 'copy', hint: 'Ctrl+C', onclick: function () { setClip('copy', sel); } });
       items.push('-');
     }
-    items.push({ label: sel.length === 1 ? 'Copy path' : 'Copy paths', icon: 'link', onclick: function () { copyPaths(sel); } });
+    items.push({ label: sel.length === 1 ? T('Copy path') : T('Copy paths'), icon: 'link', onclick: function () { copyPaths(sel); } });
     if (one && one.isDir) {
       var p = entryPath(one);
-      items.push({ label: isBookmarked(p) ? 'Remove from Places' : 'Add to Places', icon: 'bookmark', onclick: function () { toggleBookmark(p); } });
+      items.push({ label: isBookmarked(p) ? T('Remove from Places') : T('Add to Places'), icon: 'bookmark', onclick: function () { toggleBookmark(p); } });
     }
-    if (one) items.push({ label: 'Details', icon: 'info', onclick: function () { details(one); } });
+    if (one) items.push({ label: T('Details'), icon: 'info', onclick: function () { details(one); } });
     if (overflow) {
       items.push('-');
-      items.push({ label: 'Select all', hint: 'Ctrl+A', onclick: selectAll });
-      items.push({ label: 'Invert selection', onclick: invertSelection });
+      items.push({ label: T('Select all'), hint: 'Ctrl+A', onclick: selectAll });
+      items.push({ label: T('Invert selection'), onclick: invertSelection });
     }
     if (write && !overflow) {
       items.push('-');
-      items.push({ label: 'Delete', icon: 'trash', danger: true, hint: 'Del', onclick: function () { remove(sel); } });
+      items.push({ label: T('Delete'), icon: 'trash', danger: true, hint: 'Del', onclick: function () { remove(sel); } });
     }
     return items;
   }
@@ -1021,19 +1026,19 @@
     var write = canWrite();
     var items = [];
     if (write) {
-      items.push({ label: 'Upload files', icon: 'upload', onclick: function () { dom.upFiles.click(); } });
-      items.push({ label: 'Upload folder', icon: 'folder', onclick: function () { dom.upFolder.click(); } });
+      items.push({ label: T('Upload files'), icon: 'upload', onclick: function () { dom.upFiles.click(); } });
+      items.push({ label: T('Upload folder'), icon: 'folder', onclick: function () { dom.upFolder.click(); } });
       items.push('-');
-      items.push({ label: 'New folder', icon: 'folder-plus', onclick: newFolder });
-      items.push({ label: 'New file', icon: 'file-plus', onclick: newFile });
+      items.push({ label: T('New folder'), icon: 'folder-plus', onclick: newFolder });
+      items.push({ label: T('New file'), icon: 'file-plus', onclick: newFile });
       if (S.clip) {
         items.push('-');
-        items.push({ label: 'Paste ' + ZF.plural(S.clip.paths.length, 'item'), icon: 'copy', hint: 'Ctrl+V', onclick: paste });
+        items.push({ label: T('Paste {0}', ZF.plural(S.clip.paths.length, 'item')), icon: 'copy', hint: 'Ctrl+V', onclick: paste });
       }
       items.push('-');
     }
-    items.push({ label: 'Refresh', icon: 'refresh', onclick: function () { reload(false); } });
-    if (S.view.length) items.push({ label: 'Select all', hint: 'Ctrl+A', onclick: selectAll });
+    items.push({ label: T('Refresh'), icon: 'refresh', onclick: function () { reload(false); } });
+    if (S.view.length) items.push({ label: T('Select all'), hint: 'Ctrl+A', onclick: selectAll });
     items.push('-');
     items = items.concat(folderItems());
     return items;
@@ -1042,25 +1047,25 @@
   function folderItems() {
     var path = S.path;
     return [
-      { label: isBookmarked(path) ? 'Remove folder from Places' : 'Add folder to Places', icon: 'bookmark', disabled: path === '/', onclick: function () { toggleBookmark(path); } },
-      { label: 'Copy folder path', icon: 'link', onclick: function () {
-        ZF.copyText(path).then(function () { ZF.toast('Path copied', { type: 'success', timeout: 2000 }); });
+      { label: isBookmarked(path) ? T('Remove folder from Places') : T('Add folder to Places'), icon: 'bookmark', disabled: path === '/', onclick: function () { toggleBookmark(path); } },
+      { label: T('Copy folder path'), icon: 'link', onclick: function () {
+        ZF.copyText(path).then(function () { ZF.toast(T('Path copied'), { type: 'success', timeout: 2000 }); });
       } }
     ];
   }
 
   function moreMenu() {
     var items = [
-      { label: 'Show hidden files', checked: !!ZF.settings.showHidden, onclick: function () { ZF.setSetting('showHidden', !ZF.settings.showHidden); } },
-      { label: 'Show system folders', checked: !!ZF.settings.showProtected, onclick: function () { ZF.setSetting('showProtected', !ZF.settings.showProtected); } },
+      { label: T('Show hidden files'), checked: !!ZF.settings.showHidden, onclick: function () { ZF.setSetting('showHidden', !ZF.settings.showHidden); } },
+      { label: T('Show system folders'), checked: !!ZF.settings.showProtected, onclick: function () { ZF.setSetting('showProtected', !ZF.settings.showProtected); } },
       '-',
-      { label: 'Sort by name', checked: ZF.settings.sortKey === 'name', onclick: function () { setSort('name', true); } },
-      { label: 'Sort by type', checked: ZF.settings.sortKey === 'type', onclick: function () { setSort('type', true); } },
-      { label: 'Sort by size', checked: ZF.settings.sortKey === 'size', onclick: function () { setSort('size', true); } },
+      { label: T('Sort by name'), checked: ZF.settings.sortKey === 'name', onclick: function () { setSort('name', true); } },
+      { label: T('Sort by type'), checked: ZF.settings.sortKey === 'type', onclick: function () { setSort('type', true); } },
+      { label: T('Sort by size'), checked: ZF.settings.sortKey === 'size', onclick: function () { setSort('size', true); } },
       '-'
     ];
     return items.concat(folderItems()).concat([
-      { label: 'Refresh', icon: 'refresh', onclick: function () { reload(false); } }
+      { label: T('Refresh'), icon: 'refresh', onclick: function () { reload(false); } }
     ]);
   }
 
@@ -1106,40 +1111,40 @@
       } else if (kind === 'text' || kind === 'code') {
         preview = el('div', { class: 'preview' });
         if (e.size > TEXT_PREVIEW_MAX) {
-          preview.appendChild(el('div', { class: 'preview-msg', text: 'This file is too large to preview (' + ZF.bytes(e.size) + '). Download it to view the contents.' }));
+          preview.appendChild(el('div', { class: 'preview-msg', text: T('This file is too large to preview ({0}). Download it to view the contents.', ZF.bytes(e.size)) }));
         } else if (e.size === 0) {
-          preview.appendChild(el('div', { class: 'preview-msg', text: 'This file is empty.' }));
+          preview.appendChild(el('div', { class: 'preview-msg', text: T('This file is empty.') }));
         } else {
-          preview.appendChild(el('div', { class: 'preview-msg', text: 'Loading preview\u2026' }));
+          preview.appendChild(el('div', { class: 'preview-msg', text: T('Loading preview\u2026') }));
           fetch(url, { credentials: 'same-origin' }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.text();
           }).then(function (t) {
             ZF.clear(preview).appendChild(el('pre', { text: t }));
           }, function (err) {
-            ZF.clear(preview).appendChild(el('div', { class: 'preview-msg', text: 'Preview unavailable: ' + err.message }));
+            ZF.clear(preview).appendChild(el('div', { class: 'preview-msg', text: T('Preview unavailable: {0}', err.message) }));
           });
         }
       } else if (kind === 'package') {
-        preview = el('div', { class: 'preview' }, el('div', { class: 'preview-msg', text: 'Reading package\u2026' }));
+        preview = el('div', { class: 'preview' }, el('div', { class: 'preview-msg', text: T('Reading package\u2026') }));
       }
     }
     if (preview) content.appendChild(preview);
 
     var dl = el('dl', { class: 'kv' });
-    kvRow(dl, 'Name', e.name);
-    kvRow(dl, 'Type', e.ft.label);
-    var sizeDd = kvRow(dl, 'Size', e.isDir ? null : ZF.bytes(e.size) + (e.size >= 1024 ? ' (' + ZF.number(e.size) + ' bytes)' : ''));
-    kvRow(dl, 'Location', el('span', { class: 'mono', text: S.path }));
+    kvRow(dl, T('Name'), e.name);
+    kvRow(dl, T('Type'), e.ft.label);
+    var sizeDd = kvRow(dl, T('Size'), e.isDir ? null : ZF.bytes(e.size) + (e.size >= 1024 ? ' (' + T('{0} bytes', ZF.number(e.size)) + ')' : ''));
+    kvRow(dl, T('Location'), el('span', { class: 'mono', text: S.path }));
     content.appendChild(dl);
 
     if (e.isDir) {
       var calc = function () {
-        ZF.clear(sizeDd).appendChild(el('span', { class: 'muted', text: 'Calculating\u2026' }));
+        ZF.clear(sizeDd).appendChild(el('span', { class: 'muted', text: T('Calculating\u2026') }));
         api.dirSize(path).then(function (r) {
           S.dirSizes[e.name] = r.size;
           ZF.clear(sizeDd).appendChild(document.createTextNode(ZF.bytes(r.size)));
-          if (r.partial) sizeDd.appendChild(el('span', { class: 'muted', text: ' or more \u2014 the folder is too large to scan completely' }));
+          if (r.partial) sizeDd.appendChild(el('span', { class: 'muted', text: ' ' + T('or more \u2014 the folder is too large to scan completely') }));
           var row = dom.rows.rows[S.index[e.name]];
           if (row) row.cells[3].textContent = ZF.bytes(r.size);
         }, function (err) {
@@ -1147,7 +1152,7 @@
         });
       };
       if (S.dirSizes.hasOwnProperty(e.name)) sizeDd.appendChild(document.createTextNode(ZF.bytes(S.dirSizes[e.name])));
-      else sizeDd.appendChild(el('button', { type: 'button', class: 'link-btn', text: 'Calculate', onclick: calc }));
+      else sizeDd.appendChild(el('button', { type: 'button', class: 'link-btn', text: T('Calculate'), onclick: calc }));
     }
 
     if (kind === 'package') {
@@ -1161,20 +1166,20 @@
           ])
         ]);
         preview.appendChild(info);
-        if (m.content_id) kvRow(dl, 'Content ID', el('span', { class: 'mono', text: m.content_id }));
-        if (m.category) kvRow(dl, 'Category', m.category);
+        if (m.content_id) kvRow(dl, T('Content ID'), el('span', { class: 'mono', text: m.content_id }));
+        if (m.category) kvRow(dl, T('Category'), m.category);
       }, function () {
-        ZF.clear(preview).appendChild(el('div', { class: 'preview-msg', text: 'Package information is not available.' }));
+        ZF.clear(preview).appendChild(el('div', { class: 'preview-msg', text: T('Package information is not available.') }));
       });
     }
 
-    var copyBtn = ZF.button({ icon: 'link', label: 'Copy path', kind: 'ghost' });
+    var copyBtn = ZF.button({ icon: 'link', label: T('Copy path'), kind: 'ghost' });
     copyBtn.addEventListener('click', function () { copyPaths([e]); });
 
     var actions = [];
-    if (e.isDir) actions.push({ id: 'open', label: 'Open folder' });
-    else actions.push({ id: 'download', label: 'Download' });
-    actions.push({ id: 'close', label: 'Close', kind: 'primary', submit: true });
+    if (e.isDir) actions.push({ id: 'open', label: T('Open folder') });
+    else actions.push({ id: 'download', label: T('Download') });
+    actions.push({ id: 'close', label: T('Close'), kind: 'primary', submit: true });
 
     ZF.dialog({
       title: e.name,
@@ -1545,7 +1550,7 @@
   /* ── Places (sidebar) ───────────────────────────────────────────────── */
 
   var placesEl = $('places');
-  var builtins = [{ path: '/', label: 'Root', icon: 'drive' }];
+  var builtins = [{ path: '/', label: T('Root'), icon: 'drive' }];
 
   function placeNode(p, removable) {
     var node = el('div', {
@@ -1562,7 +1567,7 @@
     });
     if (removable) {
       node.appendChild(el('button', {
-        type: 'button', class: 'place-remove', title: 'Remove from Places', 'aria-label': 'Remove ' + p.label + ' from Places',
+        type: 'button', class: 'place-remove', title: T('Remove from Places'), 'aria-label': T('Remove {0} from Places', p.label),
         onclick: function (e) { e.stopPropagation(); toggleBookmark(p.path); }
       }, ZF.icon('x')));
     }
@@ -1585,7 +1590,7 @@
       placesEl.appendChild(n);
     }
     if (!bm.length) {
-      placesEl.appendChild(el('div', { class: 'places-hint', text: 'Pin folders here with \u201cAdd to Places\u201d.' }));
+      placesEl.appendChild(el('div', { class: 'places-hint', text: T('Pin folders here with \u201cAdd to Places\u201d.') }));
     }
   }
 
@@ -1599,7 +1604,7 @@
     ]).then(function (res) {
       var root = {};
       for (var i = 0; i < res[0].length; i++) if (res[0][i].type === 'directory') root[res[0][i].name] = true;
-      var out = [{ path: '/', label: 'Root', icon: 'drive' }];
+      var out = [{ path: '/', label: T('Root'), icon: 'drive' }];
       if (root.data) out.push({ path: '/data', label: 'data', icon: 'folder' });
       if (root.user) out.push({ path: '/user', label: 'user', icon: 'folder' });
       if (root.dev_hdd0) out.push({ path: '/dev_hdd0', label: 'dev_hdd0', icon: 'folder' });
@@ -1610,9 +1615,10 @@
         if (!m.path) continue;
         /* Slot numbering is what users recognise on the console; the volume
          * label stays available from /api/mounts for other views. */
+        var slot = String(m.name || '').replace(/^[a-z]+/, '');
         out.push({
           path: m.path,
-          label: (m.kind === 'ext' ? 'Extended storage ' : 'USB drive ') + String(m.name || '').replace(/^[a-z]+/, ''),
+          label: m.kind === 'ext' ? T('Extended storage {0}', slot) : T('USB drive {0}', slot),
           icon: 'drive'
         });
       }
@@ -1653,7 +1659,7 @@
   /* ── View contract ──────────────────────────────────────────────────── */
 
   ZF.views.files = {
-    title: 'Files',
+    title: T('Files'),
     enter: function (params, meta) {
       var path = P.norm(params.path || '/');
       var revealTarget = pendingReveal && pendingReveal.dir === path ? pendingReveal : null;

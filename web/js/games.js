@@ -2,6 +2,7 @@
 (function (ZF) {
   'use strict';
 
+  var T = ZF.t;
   var el = ZF.el;
   var api = ZF.api;
   var $ = ZF.byId;
@@ -42,11 +43,11 @@
             (lastDump && lastDump.id === st.id && lastDump.state !== st.state))) {
         notifiedDumpId = st.id;
         if (st.state === 'done') {
-          ZF.toast('Dump completed: ' + st.title_id, { type: 'success', timeout: 8000 });
+          ZF.toast(T('Dump completed: {0}', st.title_id), { type: 'success', timeout: 8000 });
         } else if (st.cancelled) {
           /* The tray already shows the job as cancelled. */
         } else {
-          ZF.toast('Dump failed: ' + (st.message || st.title_id), { type: 'error', timeout: 8000 });
+          ZF.toast(T('Dump failed: {0}', T(st.message) || st.title_id), { type: 'error', timeout: 8000 });
         }
       }
       lastDump = st;
@@ -75,16 +76,15 @@
       if (key && key !== confirmPrompted) {
         confirmPrompted = key;
         ZF.confirm({
-          title: 'Already installed',
-          message: (st.title_id || st.path) +
-            ' is already installed. Replace it with this package?',
-          confirmLabel: 'Replace',
+          title: T('Already installed'),
+          message: T('{0} is already installed. Replace it with this package?', st.title_id || st.path),
+          confirmLabel: T('Replace'),
           danger: true
         }).then(function (ok) {
           if (!ok) return;
           api.pkgInstall(st.path, st.slot === 1 ? 'extended' : 'internal', true)
             .then(function () { pollInstall(); })
-            .catch(function (err) { ZF.toastError(err, 'Could not install the package'); });
+            .catch(function (err) { ZF.toastError(err, T('Could not install the package')); });
         });
       }
       dom.install.hidden = true;
@@ -97,19 +97,19 @@
     var pct = completed ? 100 : st.length ? Math.max(0, Math.min(100, Math.round((st.transferred / st.length) * 100))) : (st.progress || 0);
     ZF.clear(dom.install);
     dom.install.appendChild(el('div', { class: 'xfer-top' }, [
-      el('div', { class: 'xfer-name', text: 'Installing ' + (st.title_id || 'package') }),
+      el('div', { class: 'xfer-name', text: T('Installing {0}', st.title_id || T('package')) }),
       el('span', { class: 'status status-' + (failed ? 'error' : completed ? 'done' : 'active'),
-        text: failed ? 'Failed' : (completed ? 'Completed' : 'Installing') })
+        text: failed ? T('Failed') : (completed ? T('Completed') : T('Installing')) })
     ]));
     dom.install.appendChild(el('div', { class: 'muted', text: st.path || '' }));
-    if (failed) dom.install.appendChild(el('div', { class: 'xfer-error', text: st.detail || ('Installer error: ' + st.error) }));
-    else if (st.active && st.detail) dom.install.appendChild(el('div', { class: 'muted', text: st.detail }));
+    if (failed) dom.install.appendChild(el('div', { class: 'xfer-error', text: T(st.detail) || T('Installer error: {0}', st.error) }));
+    else if (st.active && st.detail) dom.install.appendChild(el('div', { class: 'muted', text: T(st.detail) }));
     if (!failed) {
       dom.install.appendChild(el('div', { class: 'progress' + (pct >= 100 ? ' is-done' : ''),
         role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
         el('span', { style: 'width:' + pct + '%' })));
       dom.install.appendChild(el('div', { class: 'xfer-meta', text: st.length
-        ? ZF.bytes(st.transferred || 0) + ' of ' + ZF.bytes(st.length) + ' \u00b7 ' + pct + '%'
+        ? T('{0} of {1}', ZF.bytes(st.transferred || 0), ZF.bytes(st.length)) + ' \u00b7 ' + pct + '%'
         : pct + '%' }));
     }
     dom.install.hidden = false;
@@ -133,21 +133,20 @@
 
   function runInstall(path, dest, overwrite) {
     api.pkgInstall(path, dest, overwrite).then(function () {
-      ZF.toast('Installation started', { type: 'success' });
+      ZF.toast(T('Installation started'), { type: 'success' });
       pollInstall();
     }).catch(function (err) {
       var data = err && err.data;
       if (data && data.error === 'already_installed') {
         ZF.confirm({
-          title: 'Already installed',
-          message: (data.title_id || path) +
-            ' is already installed on this console. Replace it with this package?',
-          confirmLabel: 'Replace',
+          title: T('Already installed'),
+          message: T('{0} is already installed. Replace it with this package?', data.title_id || path),
+          confirmLabel: T('Replace'),
           danger: true
         }).then(function (ok) { if (ok) runInstall(path, dest, true); });
         return;
       }
-      ZF.toastError(err, 'Could not install the package');
+      ZF.toastError(err, T('Could not install the package'));
     });
   }
 
@@ -162,30 +161,30 @@
     var destination = 'internal';
     var mode = 'computer';
     var input = el('input', { type: 'file', accept: '.pkg,.fpkg,.ffpkg', hidden: true });
-    var url = el('input', { type: 'url', class: 'input', placeholder: 'https://example.com/game.pkg', 'aria-label': 'Package URL' });
-    var chosen = el('div', { class: 'pkg-selected muted', text: 'No package selected' });
+    var url = el('input', { type: 'url', class: 'input', placeholder: 'https://example.com/game.pkg', 'aria-label': T('Package URL') });
+    var chosen = el('div', { class: 'pkg-selected muted', text: T('No package selected') });
     var progress = el('div', { class: 'pkg-progress muted', role: 'status', 'aria-live': 'polite' });
     var currentUpload = null;
-    var abortUpload = ZF.button({ label: 'Stop sending', kind: 'ghost', size: 'sm', onclick: function () {
+    var abortUpload = ZF.button({ label: T('Stop sending'), kind: 'ghost', size: 'sm', onclick: function () {
       if (currentUpload) currentUpload.abort();
     } });
     abortUpload.hidden = true;
     var zone = el('button', { type: 'button', class: 'pkg-dropzone' }, [
-      ZF.icon('upload'), el('span', { text: 'Choose a PKG from this computer' }),
-      el('small', { text: 'or drop it here' })
+      ZF.icon('upload'), el('span', { text: T('Choose a PKG from this computer') }),
+      el('small', { text: T('or drop it here') })
     ]);
-    var computerBtn = el('button', { type: 'button', class: 'pkg-source is-active', text: 'Computer' });
-    var consoleBtn = el('button', { type: 'button', class: 'pkg-source', text: 'Console' });
-    var urlBtn = el('button', { type: 'button', class: 'pkg-source', text: 'Link' });
+    var computerBtn = el('button', { type: 'button', class: 'pkg-source is-active', text: T('Computer') });
+    var consoleBtn = el('button', { type: 'button', class: 'pkg-source', text: T('Console') });
+    var urlBtn = el('button', { type: 'button', class: 'pkg-source', text: T('Link') });
     var computerPane = el('div', { class: 'pkg-source-pane' }, [zone, input]);
-    var consolePick = ZF.button({ label: 'Browse console files', icon: 'folder', onclick: explorer });
+    var consolePick = ZF.button({ label: T('Browse console files'), icon: 'folder', onclick: explorer });
     var consolePane = el('div', { class: 'pkg-source-pane', hidden: true }, consolePick);
     var urlPane = el('div', { class: 'pkg-source-pane', hidden: true }, url);
-    var internalBtn = el('button', { type: 'button', class: 'pkg-destination is-active', text: 'Internal storage' });
-    var extendedBtn = el('button', { type: 'button', class: 'pkg-destination', text: 'Extended storage' });
+    var internalBtn = el('button', { type: 'button', class: 'pkg-destination is-active', text: T('Internal storage') });
+    var extendedBtn = el('button', { type: 'button', class: 'pkg-destination', text: T('Extended storage') });
     if (api.info && api.info.platform === 'ps5') {
       extendedBtn.disabled = true;
-      extendedBtn.title = 'The PS5 system installer chooses its storage location';
+      extendedBtn.title = T('The PS5 system installer chooses its storage location');
     }
 
     function setDestination(value) {
@@ -205,9 +204,9 @@
       consolePane.hidden = value !== 'console';
       urlPane.hidden = value !== 'url';
       chosen.textContent = value === 'computer' ?
-        (source ? source.name + ' \u00b7 ' + ZF.bytes(source.size) : 'No package selected') :
-        value === 'console' ? (consolePath || 'No package selected') :
-        'The console will fetch this link directly';
+        (source ? source.name + ' \u00b7 ' + ZF.bytes(source.size) : T('No package selected')) :
+        value === 'console' ? (consolePath || T('No package selected')) :
+        T('The console will fetch this link directly');
       refresh();
     }
     computerBtn.addEventListener('click', function () { setMode('computer'); });
@@ -217,7 +216,7 @@
     function pickFile(file) {
       if (!file) return;
       if (!/\.(pkg|fpkg|ffpkg)$/i.test(file.name)) {
-        ZF.toast('Choose a PKG file', { type: 'error' });
+        ZF.toast(T('Choose a PKG file'), { type: 'error' });
         return;
       }
       source = file;
@@ -258,11 +257,11 @@
 
     function explorer() {
       ZF.pickFolder({
-        title: 'Choose a package on the console',
+        title: T('Choose a package on the console'),
         start: ZF.settings.startPath || '/mnt',
         files: true,
         filter: function (name) { return /\.(pkg|fpkg|ffpkg)$/i.test(name); },
-        confirmLabel: 'Use this package'
+        confirmLabel: T('Use this package')
       }).then(pickConsolePath);
     }
 
@@ -271,9 +270,9 @@
         var data = err && err.data;
         if (!data || data.error !== 'already_installed' || overwrite) throw err;
         return ZF.confirm({
-          title: 'Already installed',
-          message: (data.title_id || value) + ' is already installed. Replace it?',
-          confirmLabel: 'Replace', danger: true
+          title: T('Already installed'),
+          message: T('{0} is already installed. Replace it with this package?', data.title_id || value),
+          confirmLabel: T('Replace'), danger: true
         }).then(function (ok) {
           if (!ok) return false;
           return requestInstall(value, true);
@@ -282,30 +281,30 @@
     }
 
     dialog = ZF.dialog({
-      title: 'Install a package',
+      title: T('Install a package'),
       size: 'md',
       content: el('div', { class: 'pkg-dialog' }, [
-        el('p', { class: 'muted', text: 'Select where the PKG comes from. The console installs it through its system installer.' }),
-        el('div', { class: 'pkg-field-label', text: 'Package source' }),
+        el('p', { class: 'muted', text: T('Select where the PKG comes from. The console installs it through its system installer.') }),
+        el('div', { class: 'pkg-field-label', text: T('Package source') }),
         el('div', { class: 'pkg-options' }, [computerBtn, consoleBtn, urlBtn]),
         computerPane, consolePane, urlPane,
         chosen,
-        el('div', { class: 'pkg-field-label', text: 'Install to' }),
+        el('div', { class: 'pkg-field-label', text: T('Install to') }),
         el('div', { class: 'pkg-options' }, [internalBtn, extendedBtn]),
         el('div', { class: 'pkg-progress-row' }, [progress, abortUpload])
       ]),
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'install', label: 'Install', kind: 'primary', submit: true, disabled: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'install', label: T('Install'), kind: 'primary', submit: true, disabled: true }
       ],
       onAction: function (id) {
         if (id !== 'install') return true;
         var work;
         if (mode === 'computer') {
           if (!source) return false;
-          progress.textContent = 'Sending ' + source.name + '\u2026';
+          progress.textContent = T('Sending {0}\u2026', source.name);
           var upload = api.upload(api.pkgStagingDir, source.name, source, function (loaded, total) {
-            progress.textContent = 'Sending ' + source.name + ': ' + ZF.bytes(loaded) + ' of ' + ZF.bytes(total);
+            progress.textContent = T('Sending {0}: {1} of {2}', source.name, ZF.bytes(loaded), ZF.bytes(total));
           });
           currentUpload = upload;
           abortUpload.hidden = false;
@@ -332,7 +331,7 @@
         }
         return work.then(function (result) {
           if (result === false) return false;
-          ZF.toast('Installation started', { type: 'success' });
+          ZF.toast(T('Installation started'), { type: 'success' });
           pollInstall();
           return true;
         }).then(function (result) {
@@ -354,7 +353,7 @@
     if (dom.installWired || !ZF.features.pkgInstall) return;
     var actions = document.querySelector('#view-games .page-actions-wide');
     if (!actions) return;
-    var btn = ZF.button({ label: 'Install PKG', size: 'sm', icon: 'package', onclick: installPkg });
+    var btn = ZF.button({ label: T('Install PKG'), size: 'sm', icon: 'package', onclick: installPkg });
     actions.insertBefore(btn, actions.firstChild);
     dom.installWired = true;
   }
@@ -368,7 +367,7 @@
   function load() {
     wireInstallButton();
     var my = ++seq;
-    if (!loaded) showMessage('Loading titles\u2026');
+    if (!loaded) showMessage(T('Loading titles\u2026'));
     return api.games().then(function (res) {
       if (my !== seq) return;
       games = (res.entries || []).slice().sort(function (a, b) { return ZF.naturalCompare(a.name || a.id, b.name || b.id); });
@@ -399,9 +398,9 @@
       dom.list.className = 'card';
       ZF.clear(dom.list).appendChild(el('div', { class: 'list-state' }, [
         stateIcon('alert', true),
-        el('div', { class: 'list-state-title', text: 'Could not load installed titles' }),
-        el('p', { class: 'list-state-desc', text: error.status === 404 ? 'This build of zftpd does not include game management.' : error.message }),
-        el('div', { class: 'list-state-actions' }, ZF.button({ label: 'Try again', icon: 'refresh', onclick: load }))
+        el('div', { class: 'list-state-title', text: T('Could not load installed titles') }),
+        el('p', { class: 'list-state-desc', text: error.status === 404 ? T('This build of zftpd does not include game management.') : error.message }),
+        el('div', { class: 'list-state-actions' }, ZF.button({ label: T('Try again'), icon: 'refresh', onclick: load }))
       ]));
       return;
     }
@@ -418,13 +417,13 @@
       dom.list.className = 'card';
       dom.list.appendChild(el('div', { class: 'list-state' }, [
         stateIcon('gamepad'),
-        el('div', { class: 'list-state-title', text: 'No titles found' }),
-        el('p', { class: 'list-state-desc', text: 'Installed games and apps appear here. If a title is missing from the home screen, try Repair all.' })
+        el('div', { class: 'list-state-title', text: T('No titles found') }),
+        el('p', { class: 'list-state-desc', text: T('Installed games and apps appear here. If a title is missing from the home screen, try Repair all.') })
       ]));
       return;
     }
     if (!list.length) {
-      showMessage('No titles match \u201c' + dom.filter.value.trim() + '\u201d.');
+      showMessage(T('No titles match \u201c{0}\u201d.', dom.filter.value.trim()));
       return;
     }
     dom.list.className = 'games-grid';
@@ -460,20 +459,20 @@
     } else {
       fallbackCover(cover, g);
     }
-    var launch = ZF.button({ icon: 'play', label: 'Launch', size: 'sm', cls: 'game-launch' });
+    var launch = ZF.button({ icon: 'play', label: T('Launch'), size: 'sm', cls: 'game-launch' });
     launch.addEventListener('click', function () { doLaunch(g, launch); });
-    var more = ZF.button({ icon: 'more', aria: 'More actions for ' + title, title: 'More actions', size: 'sm' });
+    var more = ZF.button({ icon: 'more', aria: T('More actions for {0}', title), title: T('More actions'), size: 'sm' });
     more.addEventListener('click', function () {
       ZF.menu([
-        { label: 'Repair home screen entry', icon: 'wrench', onclick: function () { repair(g); } },
-        { label: 'Dump to this PC', icon: 'download', onclick: function () { dumpToPc(g); } },
-        { label: 'Dump on the console\u2026', icon: 'archive', onclick: function () { dumpToConsole(g); } },
-        g.path ? { label: 'Show in Files', icon: 'folder', onclick: function () { ZF.go(ZF.files.hashFor(g.path)); } } : null,
-        { label: 'Copy title ID', icon: 'copy', onclick: function () {
-          ZF.copyText(g.id).then(function () { ZF.toast('Title ID copied', { type: 'success', timeout: 2000 }); });
+        { label: T('Repair home screen entry'), icon: 'wrench', onclick: function () { repair(g); } },
+        { label: T('Dump to this PC'), icon: 'download', onclick: function () { dumpToPc(g); } },
+        { label: T('Dump on the console\u2026'), icon: 'archive', onclick: function () { dumpToConsole(g); } },
+        g.path ? { label: T('Show in Files'), icon: 'folder', onclick: function () { ZF.go(ZF.files.hashFor(g.path)); } } : null,
+        { label: T('Copy title ID'), icon: 'copy', onclick: function () {
+          ZF.copyText(g.id).then(function () { ZF.toast(T('Title ID copied'), { type: 'success', timeout: 2000 }); });
         } },
         '-',
-        { label: 'Uninstall\u2026', icon: 'trash', danger: true, onclick: function () { uninstall(g); } }
+        { label: T('Uninstall\u2026'), icon: 'trash', danger: true, onclick: function () { uninstall(g); } }
       ], more);
     });
     return el('div', { class: 'game-tile' }, [
@@ -492,33 +491,33 @@
   function doLaunch(g, btn) {
     btn.disabled = true;
     api.gameLaunch(g.id).then(function () {
-      ZF.toast('Launching ' + (g.name || g.id) + ' on the console', { type: 'success' });
+      ZF.toast(T('Launching {0} on the console', g.name || g.id), { type: 'success' });
     }, function (err) {
       if (err.code === -30) {
         ZF.dialog({
-          title: 'Title not registered',
+          title: T('Title not registered'),
           content: el('div', null, [
-            el('p', { text: (g.name || g.id) + ' is not registered on this console\u2019s home screen, so it cannot be launched.' }),
-            el('p', { class: 'muted', text: 'Repairing rebuilds the home screen entry from the installed files. It is safe to run.' })
+            el('p', { text: T('{0} is not registered on this console\u2019s home screen, so it cannot be launched.', g.name || g.id) }),
+            el('p', { class: 'muted', text: T('Repairing rebuilds the home screen entry from the installed files. It is safe to run.') })
           ]),
-          actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'repair', label: 'Repair and launch', kind: 'primary', submit: true }],
+          actions: [{ id: 'cancel', label: T('Cancel') }, { id: 'repair', label: T('Repair and launch'), kind: 'primary', submit: true }],
           onAction: function (id) {
             if (id !== 'repair') return true;
             return api.gameRepair(g.id).then(function () { return api.gameLaunch(g.id); }).then(function () {
-              ZF.toast('Launching ' + (g.name || g.id), { type: 'success' });
+              ZF.toast(T('Launching {0}', g.name || g.id), { type: 'success' });
             });
           }
         });
       } else {
-        ZF.toastError(err, 'Could not launch ' + (g.name || g.id));
+        ZF.toastError(err, T('Could not launch {0}', g.name || g.id));
       }
     }).then(function () { btn.disabled = false; });
   }
 
   function repairMessage(res) {
     var rows = res && res.sqlite_repair && typeof res.sqlite_repair.rows === 'number' ? res.sqlite_repair.rows : null;
-    if (rows === null) return 'Home screen entries checked';
-    return rows ? 'Repaired ' + ZF.plural(rows, 'home screen entry', 'home screen entries') : 'Home screen entries are already up to date';
+    if (rows === null) return T('Home screen entries checked');
+    return rows ? T('Repaired {0}', ZF.plural(rows, 'home screen entry', 'home screen entries')) : T('Home screen entries are already up to date');
   }
 
   /* Decrypted dump of the running title: streamed straight to the browser, or
@@ -534,35 +533,35 @@
    * decrypted sandbox content, never the encrypted install image. */
   function waitForReady(id, g) {
     return api.dumpStatus().then(function (st) {
-      if (!st || st.id !== id) throw new Error('Dump not found');
+      if (!st || st.id !== id) throw new Error(T('Dump not found'));
       if (st.state === 'ready') {
         ZF.triggerDownload(api.dumpDownloadUrl(id), g.id + '.zip');
         /* The global status watcher reports completion or a failed download. */
         return null;
       }
-      if (st.state === 'failed') throw new Error(st.message || 'Dump failed');
+      if (st.state === 'failed') throw new Error(T(st.message) || T('Dump failed'));
       return delay(1500).then(function () { return waitForReady(id, g); });
     });
   }
 
   function dumpToPc(g) {
-    ZF.toast('Launching ' + (g.name || g.id) + ' and preparing the dump', { type: 'success' });
+    ZF.toast(T('Launching {0} and preparing the dump', g.name || g.id), { type: 'success' });
     api.dumpStart(g.id, { target: 'download', format: 'zip' }).then(function (res) {
-      if (!res || res.ok === false) throw new Error((res && res.message) || 'Dump failed');
+      if (!res || res.ok === false) throw new Error(T(res && res.message) || T('Dump failed'));
       trackDump(res.id);
       return waitForReady(res.id, g);
-    }).catch(function (e) { ZF.toastError(e, 'Dump failed'); });
+    }).catch(function (e) { ZF.toastError(e, T('Dump failed')); });
   }
 
   function dumpToConsole(g) {
     ZF.pickFolder({
-      title: 'Dump ' + (g.name || g.id) + ' to',
+      title: T('Dump {0} to', g.name || g.id),
       start: '/data',
-      confirmLabel: 'Choose this folder'
+      confirmLabel: T('Choose this folder')
     }).then(function (dest) {
       if (!dest) return null;
       return dumpOptions(g, dest);
-    }).catch(function (e) { ZF.toastError(e, 'Dump failed'); });
+    }).catch(function (e) { ZF.toastError(e, T('Dump failed')); });
   }
 
   /* Options for a console-side dump: the reference layout is a plain tree of
@@ -570,28 +569,28 @@
    * default because the encrypted containers are of no use anywhere else. */
   function dumpOptions(g, dest) {
     var format = el('select', { class: 'input' }, [
-      el('option', { value: 'files', text: 'Folder with the files' }),
-      el('option', { value: 'zip', text: 'One ZIP archive' })
+      el('option', { value: 'files', text: T('Folder with the files') }),
+      el('option', { value: 'zip', text: T('One ZIP archive') })
     ]);
     var decrypt = el('input', { type: 'checkbox', checked: true });
     var content = el('div', null, [
       el('p', { class: 'muted mono', text: dest }),
       el('div', { class: 'field' }, [
-        el('label', { class: 'field-label', text: 'Format' }),
+        el('label', { class: 'field-label', text: T('Format') }),
         format
       ]),
       el('label', { class: 'switch' }, [
         decrypt,
-        el('span', { text: 'Decrypt protected files (SELF/SPRX)' })
+        el('span', { text: T('Decrypt protected files (SELF/SPRX)') })
       ])
     ]);
 
     return ZF.dialog({
-      title: 'Dump ' + (g.name || g.id),
+      title: T('Dump {0}', g.name || g.id),
       content: content,
       actions: [
-        { id: 'cancel', label: 'Cancel' },
-        { id: 'ok', label: 'Start dump', kind: 'primary', submit: true }
+        { id: 'cancel', label: T('Cancel') },
+        { id: 'ok', label: T('Start dump'), kind: 'primary', submit: true }
       ],
       onAction: function (id) {
         if (id !== 'ok') return true;
@@ -601,9 +600,9 @@
           dest: dest,
           decrypt: decrypt.checked ? 1 : 0
         }).then(function (res) {
-          if (!res || res.ok === false) throw new Error((res && res.message) || 'Dump failed');
+          if (!res || res.ok === false) throw new Error(T(res && res.message) || T('Dump failed'));
           trackDump(res.id);
-          ZF.toast('Dump running on the console: ' + (g.name || g.id), { type: 'success' });
+          ZF.toast(T('Dump running on the console: {0}', g.name || g.id), { type: 'success' });
         });
       }
     }).promise;
@@ -612,7 +611,7 @@
   function repair(g) {
     api.gameRepair(g.id).then(function (res) {
       ZF.toast(repairMessage(res), { type: 'success' });
-    }, function (err) { ZF.toastError(err, 'Repair failed'); });
+    }, function (err) { ZF.toastError(err, T('Repair failed')); });
   }
 
   dom.repairAll.addEventListener('click', function () {
@@ -620,27 +619,27 @@
     api.gameRepair().then(function (res) {
       var incomplete = res && res.sqlite_repair && res.sqlite_repair.incomplete_metadata;
       if (incomplete) {
-        ZF.toast('Incomplete metadata prevented repair for ' + ZF.plural(incomplete, 'title') + '.', { type: 'warning' });
+        ZF.toast(T('Incomplete metadata prevented repair for {0}.', ZF.plural(incomplete, 'title')), { type: 'warning' });
       } else {
         ZF.toast(repairMessage(res), { type: 'success' });
       }
       return load();
-    }, function (err) { ZF.toastError(err, 'Repair failed'); }).then(function () { dom.repairAll.disabled = !games.length; });
+    }, function (err) { ZF.toastError(err, T('Repair failed')); }).then(function () { dom.repairAll.disabled = !games.length; });
   });
 
   function uninstall(g) {
     ZF.dialog({
-      title: 'Uninstall \u201c' + (g.name || g.id) + '\u201d?',
+      title: T('Uninstall \u201c{0}\u201d?', g.name || g.id),
       content: el('div', null, [
-        el('p', { text: 'The title is removed from this console. This cannot be undone.' }),
+        el('p', { text: T('The title is removed from this console. This cannot be undone.') }),
         el('p', { class: 'muted mono', text: g.id + (g.path ? ' \u00b7 ' + g.path : '') })
       ]),
-      actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Uninstall', kind: 'danger', submit: true }],
+      actions: [{ id: 'cancel', label: T('Cancel') }, { id: 'ok', label: T('Uninstall'), kind: 'danger', submit: true }],
       onOpen: function (d) { d.buttons.cancel.focus(); },
       onAction: function (id) {
         if (id !== 'ok') return true;
         return api.gameUninstall(g.id).then(function () {
-          ZF.toast((g.name || g.id) + ' uninstalled', { type: 'success' });
+          ZF.toast(T('{0} uninstalled', g.name || g.id), { type: 'success' });
           load();
         });
       }
@@ -654,7 +653,7 @@
   dom.refresh.addEventListener('click', load);
 
   ZF.views.games = {
-    title: 'Games',
+    title: T('Games'),
     enter: function () { load(); pollInstall(); },
     leave: function () { clearTimeout(installTimer); }
   };
