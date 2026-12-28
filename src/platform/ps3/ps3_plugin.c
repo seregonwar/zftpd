@@ -62,6 +62,20 @@ static void run(vsh_plugin_thread *worker) {
   ftp_server_cleanup(&g_server);
 }
 
+/* The loader's thread has no thread-local storage (r13 is 0), but newlib runs
+ * on it before plugin_start and after plugin_stop, and the system's locks read
+ * the thread's id from there.  Give it an area with a made-up id: no other
+ * thread of ours is alive at either time.  Priority 101 is before newlib. */
+#define TLS_BASE 0x7030U /* r13 minus the area's address */
+__attribute__((constructor(101))) static void loader_thread_storage(void) {
+  static u32 area[64] = {[1] = 1}; /* the id is the second word */
+  uintptr_t r13;
+  __asm__("mr %0, 13" : "=r"(r13));
+  if (r13 < 0x10000U) {
+    __asm__ volatile("mr 13, %0" : : "r"((u64)(uintptr_t)area + TLS_BASE));
+  }
+}
+
 /* Both run on the loader's thread, which has a 4 KB stack. */
 int plugin_start(size_t size, void *args) {
   (void)size;
@@ -73,6 +87,7 @@ int plugin_start(size_t size, void *args) {
 int plugin_stop(size_t size, void *args) {
   (void)size;
   (void)args;
+  loader_thread_storage();
   vshPluginThreadStop(&g_worker);
   return SYS_PRX_STOP_OK;
 }

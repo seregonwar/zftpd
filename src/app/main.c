@@ -1059,9 +1059,8 @@ int main(void) {
       ps3_screen_close();
       return EXIT_SUCCESS;
     }
-    if (ps3_background_stop() != 0) {
-      return ps3_fail("The background server did not stop");
-    }
+    /* A plugin that broke keeps its slot until a restart, but not the port. */
+    if (ps3_background_stop() != 0) break;
   }
 
   (void)ps3_step(STEP_NONE);

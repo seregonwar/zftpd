@@ -12,6 +12,7 @@
  */
 
 #include "ps3_background.h"
+#include "ps3_watch.h"
 
 #include <ppu-lv2.h>
 #include <string.h>
@@ -66,7 +67,9 @@ int ps3_background_start(void) {
   /* From the last slot down: the list file fills them from the first. */
   for (int slot = LAST_SLOT; slot >= 1; slot--) {
     if (plugin_info(slot, name) == SLOT_EMPTY) {
-      return (load_plugin(slot) == 0) ? 0 : -1;
+      s32 rc = load_plugin(slot);
+      ps3_log("plugin: slot %d, load %08x", slot, (unsigned)rc);
+      return (rc == 0) ? 0 : -1;
     }
   }
   return -1;
@@ -76,5 +79,7 @@ int ps3_background_stop(void) {
   int slot = ps3_background_slot();
   if (slot == 0) return 0;
   lv2syscall2(LOADER, UNLOAD_PLUGIN, (u64)slot);
-  return ((s32)p1 == 0) ? 0 : -1;
+  s32 rc = (s32)p1;
+  ps3_log("plugin: slot %d, unload %08x", slot, (unsigned)rc);
+  return (rc == 0) ? 0 : -1;
 }
