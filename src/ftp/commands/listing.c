@@ -78,7 +78,9 @@ static void mlsx_format_modify_time(int64_t mtime, char *buffer,
   struct tm tm_time;
   memset(&tm_time, 0, sizeof(tm_time));
   gmtime_r(&unix_time, &tm_time);
-  (void)strftime(buffer, size, "%Y%m%d%H%M%S", &tm_time);
+  (void)snprintf(buffer, size, "%04d%02d%02d%02d%02d%02d",
+                 tm_time.tm_year + 1900, tm_time.tm_mon + 1, tm_time.tm_mday,
+                 tm_time.tm_hour, tm_time.tm_min, tm_time.tm_sec);
 }
 
 static ftp_error_t ftp_path_to_client_path(const ftp_session_t *session,
@@ -249,12 +251,18 @@ static ftp_error_t send_directory_listing(ftp_session_t *session,
       perms[10] = '\0';
 
       /* Format time */
+      static const char months[12][4] = {"Jan", "Feb", "Mar", "Apr",
+                                         "May", "Jun", "Jul", "Aug",
+                                         "Sep", "Oct", "Nov", "Dec"};
       struct tm tm_time;
+      memset(&tm_time, 0, sizeof(tm_time));
       time_t mtime = (time_t)st.mtime;
       gmtime_r(&mtime, &tm_time);
 
       char time_str[32];
-      strftime(time_str, sizeof(time_str), "%b %d %H:%M", &tm_time);
+      (void)snprintf(time_str, sizeof(time_str), "%s %02d %02d:%02d",
+                     months[tm_time.tm_mon], tm_time.tm_mday, tm_time.tm_hour,
+                     tm_time.tm_min);
 
       int n = snprintf(line_buffer, sizeof(line_buffer),
                        "%s 1 ftp ftp %10lld %s %s\r\n", perms,

@@ -432,6 +432,21 @@ static int test_stor_late_writer(ftp_session_t *session, int peer_fd,
   return 0;
 }
 
+static int test_port_arguments(ftp_session_t *session, int peer_fd) {
+  static const char *const bad[] = {
+      "", "127,0,0,1,4", "127,0,0,1,4,", "127,0,0,1,4,1,2", "127,0,0,1,4,1x",
+      "127.0.0.1,4,1", "127,0,0,1,256,1", "127,0,0,1,-1,1", "127,,0,1,4,1",
+      "127,0,0,1,99999999999999999999,1", "10,0,0,1,4,1"};
+  for (size_t i = 0U; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    CHECK(expect_reply(peer_fd, cmd_PORT(session, bad[i]), 501) == 0);
+  }
+  CHECK(expect_reply(peer_fd, cmd_PORT(session, "127,0,0,1,4,210"), 200) == 0);
+  CHECK(ntohs(session->data_addr.sin_port) == 1234U);
+  CHECK(session->data_addr.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
+  CHECK(expect_reply(peer_fd, cmd_PORT(session, " 127, 0,0,1,4,1 "), 200) == 0);
+  return 0;
+}
+
 int main(void) {
   char root[] = "/tmp/zftpd-ftp-commands-XXXXXX";
   CHECK(mkdtemp(root) != NULL);
@@ -449,6 +464,7 @@ int main(void) {
   CHECK(test_multiline_numeric_lines(&session, peer_fd) == 0);
   CHECK(test_control_and_files(&session, peer_fd, root) == 0);
   CHECK(test_parameters_and_extensions(&session, peer_fd) == 0);
+  CHECK(test_port_arguments(&session, peer_fd) == 0);
   CHECK(test_data_channels(&session, peer_fd) == 0);
   CHECK(test_copy_validation(&session, peer_fd, root) == 0);
 #if FTP_ENABLE_CRYPTO

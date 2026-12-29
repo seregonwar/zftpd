@@ -99,6 +99,13 @@ static int test_mlst_reply(void) {
     return 4;
   }
   close(file_fd);
+  const struct timespec times[2] = {{.tv_sec = 1234567890},
+                                    {.tv_sec = 1234567890}};
+  if (utimensat(AT_FDCWD, file_path, times, 0) != 0) {
+    unlink(file_path);
+    rmdir(root_dir);
+    return 4;
+  }
 
   int ctrl_sv[2];
   if (socketpair(AF_UNIX, SOCK_STREAM, 0, ctrl_sv) != 0) {
@@ -135,7 +142,7 @@ static int test_mlst_reply(void) {
   }
 
   if (buffer_contains(reply, "250-Listing /sample.txt\r\n") == 0 ||
-      buffer_contains(reply, " type=file;size=5;modify=") == 0 ||
+      buffer_contains(reply, " type=file;size=5;modify=20090213233130;") == 0 ||
       buffer_contains(reply, "unix.mode=0644; /sample.txt\r\n") == 0 ||
       buffer_contains(reply, "250 End\r\n") == 0) {
     ftp_session_cleanup(&session);

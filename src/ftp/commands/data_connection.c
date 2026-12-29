@@ -29,40 +29,45 @@ SOFTWARE.
 #include "pal_network.h"
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef FTP_PORT_ALLOW_FOREIGN_IP
 #define FTP_PORT_ALLOW_FOREIGN_IP 0
 #endif
 
+/* "h1,h2,h3,h4,p1,p2", each 0-255.  Not sscanf(): nothing else needs it, and it
+ * is too large for the PS3 plugin. */
+static int parse_port_fields(const char *next, unsigned long field[6]) {
+  for (int i = 0; i < 6; i++) {
+    if ((i > 0) && (*next++ != ',')) return 0;
+    next += strspn(next, " \t");
+    if ((*next < '0') || (*next > '9')) return 0;
+    char *end = NULL;
+    field[i] = strtoul(next, &end, 10);
+    if (field[i] > 255UL) return 0;
+    next = end;
+  }
+  next += strspn(next, " \t");
+  return *next == '\0';
+}
+
 ftp_error_t cmd_PORT(ftp_session_t *session, const char *args) {
   if ((session == NULL) || (args == NULL)) {
     return FTP_ERR_INVALID_PARAM;
   }
 
-  unsigned int h1, h2, h3, h4, p1, p2;
-  int consumed = 0;
-  if (sscanf(args, "%u,%u,%u,%u,%u,%u%n", &h1, &h2, &h3, &h4, &p1, &p2,
-             &consumed) != 6) {
+  unsigned long field[6];
+  if (parse_port_fields(args, field) == 0) {
     return ftp_session_send_reply(session, FTP_REPLY_501_SYNTAX_ARGS,
                                   "Invalid PORT format.");
-  }
-  while (args[consumed] == ' ' || args[consumed] == '\t') consumed++;
-  if (args[consumed] != '\0') {
-    return ftp_session_send_reply(session, FTP_REPLY_501_SYNTAX_ARGS,
-                                  "Invalid PORT format.");
-  }
-
-  if ((h1 > 255U) || (h2 > 255U) || (h3 > 255U) || (h4 > 255U) || (p1 > 255U) ||
-      (p2 > 255U)) {
-    return ftp_session_send_reply(session, FTP_REPLY_501_SYNTAX_ARGS,
-                                  "Invalid PORT values.");
   }
 
   char ip[INET_ADDRSTRLEN];
-  snprintf(ip, sizeof(ip), "%u.%u.%u.%u", h1, h2, h3, h4);
+  snprintf(ip, sizeof(ip), "%lu.%lu.%lu.%lu", field[0], field[1], field[2],
+           field[3]);
 
-  uint16_t port = (uint16_t)((p1 << 8) | p2);
+  uint16_t port = (uint16_t)((field[4] << 8) | field[5]);
 
   ftp_error_t err = pal_make_sockaddr(ip, port, &session->data_addr);
   if (err != FTP_OK) {

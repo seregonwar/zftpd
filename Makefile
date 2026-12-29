@@ -955,7 +955,7 @@ $(BUILD_DIR)/generated/%.fpo: assets/ps3/%.fcg
 
 # zftpd.sprx: the FTP server as a plugin of the XMB (see ps3_plugin.c). Same
 # sources, smaller buffers: the XMB has little memory to spare, and games do not
-# start (80022D19) when plugins take too much. "make" fails above 192 KB.
+# start (80022D19) when plugins take too much. "make" fails above three pages of 64 KB.
 PS3_PLUGIN := $(BUILD_DIR)/plugin/zftpd.sprx
 PS3_PLUGIN_SOURCES := $(wildcard src/ftp/*.c src/ftp/commands/*.c) \
     src/platform/pal_network.c src/platform/pal_filesystem.c \
@@ -971,7 +971,7 @@ PS3_PLUGIN_DEFS := -DPS3_PLUGIN -DENABLE_ZHTTPD=0 -DFTP_MAX_SESSIONS=6U \
     -DFTP_BUFFER_SIZE=32768U -DFTP_THREAD_STACK_SIZE=49152U \
     -DFTP_ACCEPT_STACK_SIZE=16384U -DPAL_FILE_COPY_SLOTS=2U \
     -DPAL_FILE_COPY_BUFFER_SIZE=65536U -DPAL_MOVE_MAX_DEPTH=16U \
-    -Dvsnprintf=vsniprintf -Dsscanf=siscanf
+    -Dvsnprintf=vsniprintf
 # Small code. Not -Os: it crashes this compiler (rs6000_savres_routine_name).
 PS3_PLUGIN_DEFS += -fno-inline-functions -fno-inline-small-functions \
     -fno-tree-vectorize -fno-ipa-cp -fno-align-functions -fno-align-loops \
@@ -990,8 +990,9 @@ $(PS3_PLUGIN): $(PS3_PLUGIN_OBJECTS)
 	    -lnet -lsysfs -lrt -lc -llv2 -lvsh -lc -lgcc -o $(@:.sprx=.elf)
 	@$(PS3DEV)/bin/prxgen build $(@:.sprx=.elf) -o $(@:.sprx=.prx) -q
 	@$(PS3DEV)/bin/prxgen check $(@:.sprx=.prx) > $(@:.sprx=.check) || { cat $(@:.sprx=.check); exit 1; }
-	@size=$$($(PS3DEV)/ppu/bin/ppu-size $(@:.sprx=.elf) | awk 'NR==2{print $$4}'); \
-	    [ "$$size" -le 196608 ] || { echo "plugin too large: $$size"; head -4 $(@:.sprx=.check); exit 1; }
+	@pages=0; for size in $$(sed -n 's/.* memsz \(0x[0-9a-f]*\) .*/\1/p' $(@:.sprx=.check)); do \
+	    pages=$$((pages + (size + 65535) / 65536)); done; \
+	    [ "$$pages" -eq 3 ] || { echo "plugin too large"; head -4 $(@:.sprx=.check); exit 1; }
 	@$(PS3DEV)/bin/make_sprx $(@:.sprx=.prx) $@ --pad
 -include $(PS3_PLUGIN_OBJECTS:.o=.d)
 $(OUTPUT_BIN): $(PS3_PLUGIN)
