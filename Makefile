@@ -972,13 +972,15 @@ PS3_PLUGIN_DEFS := -DPS3_PLUGIN -DENABLE_ZHTTPD=0 -DFTP_MAX_SESSIONS=6U \
     -DFTP_ACCEPT_STACK_SIZE=16384U -DPAL_FILE_COPY_SLOTS=2U \
     -DPAL_FILE_COPY_BUFFER_SIZE=65536U -DPAL_MOVE_MAX_DEPTH=16U \
     -Dvsnprintf=vsniprintf -Dsscanf=siscanf
-# GCC 7 crashes on -Os: use PS3_PLUGIN_OPT=-O2 there.
-PS3_PLUGIN_OPT ?= -Os
+# Small code. Not -Os: it crashes this compiler (rs6000_savres_routine_name).
+PS3_PLUGIN_DEFS += -fno-inline-functions -fno-inline-small-functions \
+    -fno-tree-vectorize -fno-ipa-cp -fno-align-functions -fno-align-loops \
+    -fno-align-jumps -fno-align-labels
 PS3_PRX_LIB := $(PS3DEV)/ppu/ppu/lib
 $(BUILD_DIR)/plugin/%.o: src/%.c
 	@echo "  [CC]  $< (plugin)"
 	@mkdir -p $(dir $@)
-	@$(CC) $(filter-out -DENABLE_ZHTTPD=%,$(CFLAGS)) $(PS3_PLUGIN_OPT) $(PS3_PLUGIN_DEFS) -MMD -MP -c $< -o $@
+	@$(CC) $(filter-out -DENABLE_ZHTTPD=%,$(CFLAGS)) $(PS3_PLUGIN_DEFS) -MMD -MP -c $< -o $@
 $(PS3_PLUGIN): $(PS3_PLUGIN_OBJECTS)
 	@echo "  [SPRX] $@"
 	@$(CC) $^ $(PS3_PRX_LIB)/lv2-prx-crt.o $(PS3_PRX_LIB)/lv2-prx-libc.o \
@@ -989,7 +991,7 @@ $(PS3_PLUGIN): $(PS3_PLUGIN_OBJECTS)
 	@$(PS3DEV)/bin/prxgen build $(@:.sprx=.elf) -o $(@:.sprx=.prx) -q
 	@$(PS3DEV)/bin/prxgen check $(@:.sprx=.prx) > $(@:.sprx=.check) || { cat $(@:.sprx=.check); exit 1; }
 	@size=$$($(PS3DEV)/ppu/bin/ppu-size $(@:.sprx=.elf) | awk 'NR==2{print $$4}'); \
-	    [ "$$size" -le 196608 ] || { echo "plugin too large: $$size"; exit 1; }
+	    [ "$$size" -le 196608 ] || { echo "plugin too large: $$size"; head -4 $(@:.sprx=.check); exit 1; }
 	@$(PS3DEV)/bin/make_sprx $(@:.sprx=.prx) $@ --pad
 -include $(PS3_PLUGIN_OBJECTS:.o=.d)
 $(OUTPUT_BIN): $(PS3_PLUGIN)
