@@ -6,6 +6,21 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0-beta.6] - 2026-12-29
+
+### Fixed
+
+- PS3: with FTP in the background, a game could stop on a black screen or with
+  error 80022D19 (#24). The likely cause is memory: the background server held
+  about 780 KB of the XMB's memory. It now holds about 290 KB, and takes the
+  rest only during a transfer. It still has to be confirmed on a console.
+- PS3: the message that FTP is running in the background was sent before the XMB
+  could show it. It now comes 5 seconds later.
+
+### Added
+
+- PS3: the log has the memory left to the XMB while FTP runs in the background.
+
 ## [1.9.0-beta.5] - 2026-12-28
 
 ### Added

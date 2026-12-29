@@ -46,6 +46,21 @@ SOFTWARE.
 #define FTP_STREAM_BUFFER_COUNT FTP_MAX_SESSIONS
 #endif
 
+#ifdef PS3_PLUGIN
+/* Fixed buffers would take memory from the XMB, and from starting a game, even
+ * when nobody is connected: take one only for the length of a transfer. */
+#include <sys/mman.h>
+
+void *ftp_buffer_acquire(void) {
+  void *buffer = mmap(NULL, FTP_STREAM_BUFFER_SIZE, PROT_READ | PROT_WRITE,
+                      MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+  return (buffer == MAP_FAILED) ? NULL : buffer;
+}
+
+void ftp_buffer_release(void *buffer) {
+  if (buffer != NULL) (void)munmap(buffer, FTP_STREAM_BUFFER_SIZE);
+}
+#else
 static _Alignas(64) uint8_t
     g_stream_buffers[FTP_STREAM_BUFFER_COUNT][FTP_STREAM_BUFFER_SIZE];
 static atomic_uint_fast32_t g_stream_buffer_mask = ATOMIC_VAR_INIT(0U);
@@ -111,5 +126,7 @@ void ftp_buffer_release(void *buffer) {
     }
   }
 }
+
+#endif /* PS3_PLUGIN */
 
 size_t ftp_buffer_size(void) { return (size_t)FTP_STREAM_BUFFER_SIZE; }

@@ -43,7 +43,7 @@ SOFTWARE.
  *===========================================================================*/
 
 #ifndef RELEASE_VERSION
-#define RELEASE_VERSION "1.9.0-beta.5"
+#define RELEASE_VERSION "1.9.0-beta.6"
 #endif
 
 /*===========================================================================*
@@ -471,6 +471,11 @@ SOFTWARE.
 #else
 #define FTP_THREAD_STACK_SIZE 65536U
 #endif
+#endif
+
+/** Stack of the thread that waits for connections. */
+#ifndef FTP_ACCEPT_STACK_SIZE
+#define FTP_ACCEPT_STACK_SIZE FTP_THREAD_STACK_SIZE
 #endif
 
 /*===========================================================================*

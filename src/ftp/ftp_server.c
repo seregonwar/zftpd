@@ -171,7 +171,7 @@ ftp_error_t ftp_server_start(ftp_server_context_t *ctx)
     pthread_attr_t attr;
     int attr_ok = (pthread_attr_init(&attr) == 0);
     if (attr_ok != 0) {
-        (void)pthread_attr_setstacksize(&attr, (size_t)FTP_THREAD_STACK_SIZE);
+        (void)pthread_attr_setstacksize(&attr, (size_t)FTP_ACCEPT_STACK_SIZE);
     }
     
     if (pthread_create(&accept_thread, (attr_ok != 0) ? &attr : NULL, server_accept_thread, ctx) != 0) {

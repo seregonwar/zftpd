@@ -226,7 +226,12 @@ static int retr_send_buffered(ftp_session_t *session, vfs_node_t *node,
     return 0;
   }
 
+#ifdef PS3_PLUGIN
+  _Static_assert(FTP_RETR_BUFFER_SIZE <= FTP_STREAM_BUFFER_SIZE, "too large");
+  char *buffer = ftp_buffer_acquire(); /* does not fit in the plugin's heap */
+#else
   char *buffer = malloc(FTP_RETR_BUFFER_SIZE);
+#endif
   if (buffer == NULL) {
     return 0;
   }
@@ -259,7 +264,11 @@ static int retr_send_buffered(ftp_session_t *session, vfs_node_t *node,
     }
   }
 
+#ifdef PS3_PLUGIN
+  ftp_buffer_release(buffer);
+#else
   free(buffer);
+#endif
   return remaining == 0U;
 }
 
@@ -566,9 +575,10 @@ ftp_error_t cmd_STOR(ftp_session_t *session, const char *args) {
   }
 
   /* OrbisOS receive buffers cannot reliably absorb double-buffer writer stalls;
-   * consoles therefore keep recv/write single-buffered. */
+   * consoles therefore keep recv/write single-buffered.  So does the PS3
+   * plugin, to save a buffer and the writer's stack. */
 
-#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5)
+#if defined(PLATFORM_PS4) || defined(PLATFORM_PS5) || defined(PS3_PLUGIN)
   void *buf0 = ftp_buffer_acquire();
   void *buf1 = NULL;
 #else
