@@ -141,7 +141,7 @@ static ftp_error_t mlsx_format_line(const vfs_stat_t *st,
     return FTP_ERR_INVALID_PARAM;
   }
 
-  char timebuf[20];
+  char timebuf[72]; /* six numbers of any int, as the compiler sees them */
   memset(timebuf, 0, sizeof(timebuf));
   mlsx_format_modify_time(st->mtime, timebuf, sizeof(timebuf));
 
@@ -259,7 +259,7 @@ static ftp_error_t send_directory_listing(ftp_session_t *session,
       time_t mtime = (time_t)st.mtime;
       gmtime_r(&mtime, &tm_time);
 
-      char time_str[32];
+      char time_str[48];
       (void)snprintf(time_str, sizeof(time_str), "%s %02d %02d:%02d",
                      months[tm_time.tm_mon], tm_time.tm_mday, tm_time.tm_hour,
                      tm_time.tm_min);
