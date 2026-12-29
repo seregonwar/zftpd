@@ -972,11 +972,13 @@ PS3_PLUGIN_DEFS := -DPS3_PLUGIN -DENABLE_ZHTTPD=0 -DFTP_MAX_SESSIONS=6U \
     -DFTP_ACCEPT_STACK_SIZE=16384U -DPAL_FILE_COPY_SLOTS=2U \
     -DPAL_FILE_COPY_BUFFER_SIZE=65536U -DPAL_MOVE_MAX_DEPTH=16U \
     -Dvsnprintf=vsniprintf -Dsscanf=siscanf
+# GCC 7 crashes on -Os: use PS3_PLUGIN_OPT=-O2 there.
+PS3_PLUGIN_OPT ?= -Os
 PS3_PRX_LIB := $(PS3DEV)/ppu/ppu/lib
 $(BUILD_DIR)/plugin/%.o: src/%.c
 	@echo "  [CC]  $< (plugin)"
 	@mkdir -p $(dir $@)
-	@$(CC) $(filter-out -DENABLE_ZHTTPD=%,$(CFLAGS)) $(PS3_PLUGIN_DEFS) -MMD -MP -c $< -o $@
+	@$(CC) $(filter-out -DENABLE_ZHTTPD=%,$(CFLAGS)) $(PS3_PLUGIN_OPT) $(PS3_PLUGIN_DEFS) -MMD -MP -c $< -o $@
 $(PS3_PLUGIN): $(PS3_PLUGIN_OBJECTS)
 	@echo "  [SPRX] $@"
 	@$(CC) $^ $(PS3_PRX_LIB)/lv2-prx-crt.o $(PS3_PRX_LIB)/lv2-prx-libc.o \
