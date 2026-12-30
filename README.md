@@ -31,7 +31,7 @@ Get the file for your system from the [latest release](https://github.com/serego
 |---|---|---|
 | **PS5** (firmware up to 14.42) | `zftpd-ps5-zhttp-*.elf` | Send it to your payload loader |
 | **PS4** | `zftpd-ps4-zhttp-*.elf` or `.bin` | Send it to your payload loader |
-| **PS3** (experimental) | `zftpd-ps3-zhttp-*.pkg` | [Install it from the XMB](#ps3) |
+| **PS3** | `zftpd-ps3-zhttp-*.pkg` | [Install it from the XMB](#ps3) |
 | **macOS** (Apple silicon) | `zftpd-macos-arm64-zhttp-*.app.tar.gz` | [Run it from the Terminal](#macos-and-linux) |
 | **Linux** | `zftpd-linux-ftp.tar.gz` | [Run it from the terminal](#macos-and-linux) |
 
@@ -43,9 +43,9 @@ Start your payload loader, then send zftpd to it. A notification shows the addre
 
 ![Install zftpd on PS3 in four steps: copy the package to a USB drive, install it from the XMB, start zftpd, connect from a PC](docs/images/ps3-install.png)
 
-You need custom firmware. On a real console with firmware 4.93 and Cobra 8.5, the screen and FTP work since 1.9.0-beta.3; get [1.9.0-beta.6](https://github.com/seregonwar/zftpd/releases/tag/v1.9.0-beta.6). Please report how it goes on yours in [issue 24](https://github.com/seregonwar/zftpd/issues/24). To start zftpd from a file manager instead, use the `.self`.
+You need custom firmware. zftpd has been tested on a real console with firmware 4.93 and Cobra 8.5. If you use another one, please tell us how it goes in [issue 24](https://github.com/seregonwar/zftpd/issues/24). To start zftpd from a file manager instead, use the `.self`.
 
-To keep FTP on while you play, install 1.9.0-beta.6 and press □ (Run in background) on the zftpd screen. It needs HEN or a custom firmware with Cobra, lasts until you restart the console, and leaves the web file manager off. To stop it, open zftpd again and press □. FTP in the background works on a real console since beta 4, but there games did not start while it was on. Beta 6 uses much less memory to fix that, and has not been tried on a console yet: if a game does not start, stop the background server, or restart the console if it freezes.
+To keep FTP on while you play, press □ (Run in background) on the zftpd screen. It needs HEN or a custom firmware with Cobra, lasts until you restart the console, and leaves the web file manager off. To stop it, open zftpd again and press □. If a game does not start, stop the background server and send us `/dev_hdd0/zftpd-log.txt`.
 
 Not available on PS3: installed games, PKG installation, downloads from a link, exFAT image extraction, fan control and hardware readings.
 

@@ -6,6 +6,24 @@ All notable changes to zftpd. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-30
+
+The first stable release of 1.9.0. The code is the same as 1.9.0-beta.6; the
+beta entries below have the details of what changed since 1.8.1.
+
+### Added
+
+- PS3: FTP in the background, also during games. Confirmed on a console with
+  firmware 4.93 and Cobra 8.5: a game started and a transfer worked while
+  playing (#24).
+- PS3: a full screen with addresses, QR code, transfer speed, clients and space.
+- Brazilian Portuguese and Italian, on the web page and on the PS3 screen (#26).
+- PS4 and PS5: the published files can install PKG files from the web page (#25).
+
+### Fixed
+
+- PS3: zftpd left the screen black, or stopped, on a real console (#24).
+
 ## [1.9.0-beta.6] - 2026-12-29
 
 ### Fixed
