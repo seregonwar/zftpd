@@ -1,5 +1,5 @@
 name: Console crash or payload failure
-description: Report a PS4/PS5 hard crash, kernel panic, or unsafe payload behaviour.
+description: Report a PS3/PS4/PS5 hard crash, kernel panic, or unsafe payload behaviour.
 title: "[Crash]: "
 body:
   - type: markdown
@@ -14,6 +14,7 @@ body:
       options:
         - PS5
         - PS4
+        - PS3
     validations:
       required: true
 
@@ -99,7 +100,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Paste the payload console output, plus `GET /api/status`, `GET /api/debug/kernel` and `GET /api/dump/status` when the crash involved decryption or dumping.
+      description: Paste the payload console output, plus `GET /api/status`, `GET /api/debug/kernel` and `GET /api/dump/status` when the crash involved decryption or dumping. On PS3, paste `/dev_hdd0/zftpd-log.txt`.
       render: text
 
   - type: checkboxes

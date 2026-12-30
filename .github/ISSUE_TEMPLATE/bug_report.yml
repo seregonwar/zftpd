@@ -15,6 +15,7 @@ body:
       options:
         - Payload - PS5
         - Payload - PS4
+        - PS3
         - FTP server
         - Web UI - Files
         - Web UI - Games
@@ -91,7 +92,7 @@ body:
     id: logs
     attributes:
       label: Logs and diagnostics
-      description: Paste the payload console output, `GET /api/status`, one of the `/api/debug/*` endpoints, or the browser console log when relevant.
+      description: Paste the payload console output, `GET /api/status`, one of the `/api/debug/*` endpoints, or the browser console log when relevant. On PS3, paste `/dev_hdd0/zftpd-log.txt`.
       render: text
 
   - type: textarea
