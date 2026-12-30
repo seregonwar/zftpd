@@ -43,7 +43,7 @@ Start your payload loader, then send zftpd to it. A notification shows the addre
 
 ![Install zftpd on PS3 in four steps: copy the package to a USB drive, install it from the XMB, start zftpd, connect from a PC](docs/images/ps3-install.png)
 
-You need custom firmware. zftpd has been tested on a real console with firmware 4.93 and Cobra 8.5. If you use another one, please tell us how it goes in [issue 24](https://github.com/seregonwar/zftpd/issues/24). To start zftpd from a file manager instead, use the `.self`.
+You need custom firmware. zftpd has been tested on a real console with firmware 4.93 and Cobra 8.5. If you use another one, please tell us how it goes in a [new issue](https://github.com/seregonwar/zftpd/issues/new/choose). To start zftpd from a file manager instead, use the `.self`.
 
 To keep FTP on while you play, press □ (Run in background) on the zftpd screen. It needs HEN or a custom firmware with Cobra, lasts until you restart the console, and leaves the web file manager off. To stop it, open zftpd again and press □. If a game does not start, stop the background server and send us `/dev_hdd0/zftpd-log.txt`.
 
